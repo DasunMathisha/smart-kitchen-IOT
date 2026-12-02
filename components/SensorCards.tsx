@@ -11,8 +11,10 @@ import {
   Wind,
 } from "lucide-react";
 import {
+  DEFAULT_ENABLED_SENSORS,
   DEFAULT_NODE_THRESHOLDS,
   SENSOR_THRESHOLDS,
+  type EnabledSensors,
   type NodeThresholds,
   type SensorEvaluation,
   type SensorReading,
@@ -22,6 +24,7 @@ interface SensorCardsProps {
   reading: SensorReading;
   evaluation: SensorEvaluation;
   thresholds?: NodeThresholds;
+  enabledSensors?: EnabledSensors;
   isOffline?: boolean;
 }
 
@@ -68,30 +71,69 @@ export function SensorCards({
   reading,
   evaluation,
   thresholds = DEFAULT_NODE_THRESHOLDS,
+  enabledSensors = DEFAULT_ENABLED_SENSORS,
   isOffline = false,
 }: SensorCardsProps) {
+  const showGas = enabledSensors.gas !== false && reading.gasValue !== null;
+  const showClimate =
+    enabledSensors.climate !== false && reading.temperature !== null;
+  const showFloor = enabledSensors.floor !== false && reading.isWet !== null;
+  const showDustbin =
+    enabledSensors.dustbin !== false && reading.dustbinPct !== null;
+
+  const visibleCount = [showGas, showClimate, showFloor, showDustbin].filter(
+    Boolean
+  ).length;
+
+  if (visibleCount === 0) {
+    return (
+      <section
+        aria-label="Kitchen Safety Checks"
+        className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-6 text-center"
+      >
+        <p className="text-sm font-medium text-slate-300">
+          No Active Sensor Cards
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          All sensors are currently disconnected (null) or disabled in Node
+          Settings.
+        </p>
+      </section>
+    );
+  }
+
+  const gridColsClass =
+    visibleCount === 1
+      ? "grid-cols-1 max-w-md"
+      : visibleCount === 2
+      ? "grid-cols-1 sm:grid-cols-2"
+      : visibleCount === 3
+      ? "grid-cols-1 md:grid-cols-3"
+      : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4";
+
   const gasWarning = Math.round(thresholds.gasLimit * 0.75);
   const tempWarning = thresholds.tempLimit - 4;
   const dustbinWarning = Math.max(50, thresholds.dustbinLimit - 15);
 
   // 1. Air Quality (Gas & Smoke)
+  const gasVal = reading.gasValue ?? 0;
   const gasLevel: CardBadgeLevel = isOffline
     ? "offline"
     : evaluation.isGasDanger
     ? "danger"
-    : reading.gasValue >= gasWarning
+    : gasVal >= gasWarning
     ? "warning"
     : "normal";
 
   const gasHeadline = evaluation.isGasDanger
     ? "Gas Leak Detected!"
-    : reading.gasValue >= gasWarning
+    : gasVal >= gasWarning
     ? "Smoke / Fumes Rising"
     : "Air is Clean";
 
   const gasPct = Math.min(
     100,
-    Math.max(0, Math.round((reading.gasValue / SENSOR_THRESHOLDS.GAS_MAX) * 100))
+    Math.max(0, Math.round((gasVal / SENSOR_THRESHOLDS.GAS_MAX) * 100))
   );
   const gasBarColor = isOffline
     ? "bg-slate-600"
@@ -102,8 +144,10 @@ export function SensorCards({
     : "bg-emerald-500";
 
   // 2. Room Temperature & Humidity
+  const tempVal = reading.temperature ?? 0;
   const isTempDisconnected =
-    reading.temperature === 0 && reading.humidity === 0;
+    reading.temperature === 0 &&
+    (reading.humidity === 0 || reading.humidity === null);
 
   const tempLevel: CardBadgeLevel = isTempDisconnected
     ? "disconnected"
@@ -111,16 +155,16 @@ export function SensorCards({
     ? "offline"
     : evaluation.isTempDanger
     ? "danger"
-    : reading.temperature >= tempWarning
+    : tempVal >= tempWarning
     ? "warning"
     : "normal";
 
-  const tempFormatted = `${reading.temperature.toFixed(1)}°C`;
+  const tempFormatted = `${tempVal.toFixed(1)}°C`;
   const tempHeadline = isTempDisconnected
     ? "Sensor Not Connected"
     : evaluation.isTempDanger
     ? `Room Temp: ${tempFormatted} — Too Hot!`
-    : reading.temperature >= tempWarning
+    : tempVal >= tempWarning
     ? `Room Temp: ${tempFormatted} — Warm`
     : `Room Temp: ${tempFormatted} — Comfortable`;
 
@@ -132,10 +176,8 @@ export function SensorCards({
     : "normal";
 
   // 4. Smart Dustbin
-  const dustbinClamped = Math.min(
-    100,
-    Math.max(0, Math.round(reading.dustbinPct))
-  );
+  const dustbinVal = reading.dustbinPct ?? 0;
+  const dustbinClamped = Math.min(100, Math.max(0, Math.round(dustbinVal)));
   const dustbinLevel: CardBadgeLevel = isOffline
     ? "offline"
     : evaluation.isDustbinDanger
@@ -163,262 +205,275 @@ export function SensorCards({
   return (
     <section
       aria-label="Kitchen Safety Checks"
-      className={`grid grid-cols-1 gap-5 transition-opacity duration-300 sm:grid-cols-2 xl:grid-cols-4 ${offlineDimClass}`}
+      className={`grid gap-5 transition-opacity duration-300 ${gridColsClass} ${offlineDimClass}`}
     >
       {/* Card 1: Air Quality */}
-      <article
-        className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-          gasLevel === "danger"
-            ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
-            : gasLevel === "warning"
-            ? "border-amber-500/40 bg-slate-900/85"
-            : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  gasLevel === "danger"
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-                    : gasLevel === "warning"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-slate-700 bg-slate-800/80 text-emerald-400"
-                }`}
-              >
-                {evaluation.isGasDanger ? (
-                  <Flame className="h-5 w-5" />
-                ) : (
-                  <Wind className="h-5 w-5" />
-                )}
+      {showGas && (
+        <article
+          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+            gasLevel === "danger"
+              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              : gasLevel === "warning"
+              ? "border-amber-500/40 bg-slate-900/85"
+              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                    gasLevel === "danger"
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      : gasLevel === "warning"
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      : "border-slate-700 bg-slate-800/80 text-emerald-400"
+                  }`}
+                >
+                  {evaluation.isGasDanger ? (
+                    <Flame className="h-5 w-5" />
+                  ) : (
+                    <Wind className="h-5 w-5" />
+                  )}
+                </div>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Air Quality
+                </span>
               </div>
-              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                Air Quality
-              </span>
+              <StatusBadge level={gasLevel} />
             </div>
-            <StatusBadge level={gasLevel} />
+
+            <h3
+              className={`mt-5 text-xl font-bold leading-snug ${
+                gasLevel === "danger"
+                  ? "text-rose-200"
+                  : gasLevel === "warning"
+                  ? "text-amber-200"
+                  : "text-white"
+              }`}
+            >
+              {gasHeadline}
+            </h3>
           </div>
 
-          <h3
-            className={`mt-5 text-xl font-bold leading-snug ${
-              gasLevel === "danger"
-                ? "text-rose-200"
-                : gasLevel === "warning"
-                ? "text-amber-200"
-                : "text-white"
-            }`}
-          >
-            {gasHeadline}
-          </h3>
-        </div>
-
-        <div className="mt-5 space-y-2.5">
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${gasBarColor}`}
-              style={{ width: `${gasPct}%` }}
-            />
+          <div className="mt-5 space-y-2.5">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${gasBarColor}`}
+                style={{ width: `${gasPct}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Sensor reading: <span className="font-mono">{gasVal}</span> /{" "}
+              {SENSOR_THRESHOLDS.GAS_MAX} (alert &gt; {thresholds.gasLimit})
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500">
-            Sensor reading: <span className="font-mono">{reading.gasValue}</span>{" "}
-            / {SENSOR_THRESHOLDS.GAS_MAX} (alert &gt; {thresholds.gasLimit})
-          </p>
-        </div>
-      </article>
+        </article>
+      )}
 
       {/* Card 2: Temperature & Humidity */}
-      <article
-        className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-          tempLevel === "danger"
-            ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
-            : tempLevel === "warning"
-            ? "border-amber-500/40 bg-slate-900/85"
-            : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  tempLevel === "disconnected"
-                    ? "border-slate-700 bg-slate-800/80 text-slate-400"
-                    : tempLevel === "danger"
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-                    : tempLevel === "warning"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-slate-700 bg-slate-800/80 text-orange-400"
-                }`}
-              >
-                <Thermometer className="h-5 w-5" />
+      {showClimate && (
+        <article
+          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+            tempLevel === "danger"
+              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              : tempLevel === "warning"
+              ? "border-amber-500/40 bg-slate-900/85"
+              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                    tempLevel === "disconnected"
+                      ? "border-slate-700 bg-slate-800/80 text-slate-400"
+                      : tempLevel === "danger"
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      : tempLevel === "warning"
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      : "border-slate-700 bg-slate-800/80 text-orange-400"
+                  }`}
+                >
+                  <Thermometer className="h-5 w-5" />
+                </div>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Kitchen Climate
+                </span>
               </div>
-              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                Kitchen Climate
-              </span>
+              <StatusBadge level={tempLevel} />
             </div>
-            <StatusBadge level={tempLevel} />
+
+            <h3
+              className={`mt-5 text-xl font-bold leading-snug ${
+                tempLevel === "disconnected"
+                  ? "text-slate-300"
+                  : tempLevel === "danger"
+                  ? "text-rose-200"
+                  : tempLevel === "warning"
+                  ? "text-amber-200"
+                  : "text-white"
+              }`}
+            >
+              {tempHeadline}
+            </h3>
+
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-300">
+              <Droplets
+                className={`h-4 w-4 ${
+                  isTempDisconnected || reading.humidity === null
+                    ? "text-slate-500"
+                    : "text-sky-400"
+                }`}
+              />
+              {isTempDisconnected ? (
+                <span className="text-slate-400">
+                  Waiting for DHT sensor data
+                </span>
+              ) : reading.humidity === null ? (
+                <span className="text-slate-400">Humidity: N/A</span>
+              ) : (
+                <>
+                  Humidity:{" "}
+                  <span className="font-semibold">{reading.humidity}%</span>
+                </>
+              )}
+            </p>
           </div>
 
-          <h3
-            className={`mt-5 text-xl font-bold leading-snug ${
-              tempLevel === "disconnected"
-                ? "text-slate-300"
-                : tempLevel === "danger"
-                ? "text-rose-200"
-                : tempLevel === "warning"
-                ? "text-amber-200"
-                : "text-white"
-            }`}
-          >
-            {tempHeadline}
-          </h3>
-
-          <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-300">
-            <Droplets
-              className={`h-4 w-4 ${
-                isTempDisconnected ? "text-slate-500" : "text-sky-400"
-              }`}
-            />
+          <p className="mt-5 text-[11px] text-slate-500">
             {isTempDisconnected ? (
-              <span className="text-slate-400">Waiting for DHT sensor data</span>
+              "No valid temperature or humidity readings received"
             ) : (
               <>
-                Humidity:{" "}
-                <span className="font-semibold">{reading.humidity}%</span>
+                Exact temp: <span className="font-mono">{tempFormatted}</span>{" "}
+                (alert above {thresholds.tempLimit}°C)
               </>
             )}
           </p>
-        </div>
-
-        <p className="mt-5 text-[11px] text-slate-500">
-          {isTempDisconnected ? (
-            "No valid temperature or humidity readings received"
-          ) : (
-            <>
-              Exact temp:{" "}
-              <span className="font-mono">{tempFormatted}</span> (alert above{" "}
-              {thresholds.tempLimit}°C)
-            </>
-          )}
-        </p>
-      </article>
+        </article>
+      )}
 
       {/* Card 3: Floor Safety */}
-      <article
-        className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-          floorLevel === "danger"
-            ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
-            : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  floorLevel === "danger"
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-                    : "border-slate-700 bg-slate-800/80 text-cyan-400"
-                }`}
-              >
-                {evaluation.isWetDanger ? (
-                  <Waves className="h-5 w-5" />
-                ) : (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                )}
+      {showFloor && (
+        <article
+          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+            floorLevel === "danger"
+              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                    floorLevel === "danger"
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      : "border-slate-700 bg-slate-800/80 text-cyan-400"
+                  }`}
+                >
+                  {evaluation.isWetDanger ? (
+                    <Waves className="h-5 w-5" />
+                  ) : (
+                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                  )}
+                </div>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Floor Safety
+                </span>
               </div>
-              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                Floor Safety
-              </span>
+              <StatusBadge level={floorLevel} />
             </div>
-            <StatusBadge level={floorLevel} />
+
+            <h3
+              className={`mt-5 text-xl font-bold leading-snug ${
+                floorLevel === "danger" ? "text-rose-200" : "text-white"
+              }`}
+            >
+              {evaluation.isWetDanger
+                ? "Wet Floor / Water Leak!"
+                : "Floor is Dry"}
+            </h3>
+
+            <p
+              className={`mt-2 text-sm ${
+                floorLevel === "danger" ? "text-rose-200/80" : "text-slate-400"
+              }`}
+            >
+              {evaluation.isWetDanger
+                ? "Slip hazard — inspect sinks & pipes"
+                : "No spills or water leaks detected"}
+            </p>
           </div>
 
-          <h3
-            className={`mt-5 text-xl font-bold leading-snug ${
-              floorLevel === "danger" ? "text-rose-200" : "text-white"
-            }`}
-          >
-            {evaluation.isWetDanger
-              ? "Wet Floor / Water Leak!"
-              : "Floor is Dry"}
-          </h3>
-
-          <p
-            className={`mt-2 text-sm ${
-              floorLevel === "danger" ? "text-rose-200/80" : "text-slate-400"
-            }`}
-          >
-            {evaluation.isWetDanger
-              ? "Slip hazard — inspect sinks & pipes"
-              : "No spills or water leaks detected"}
+          <p className="mt-5 text-[11px] text-slate-500">
+            Moisture sensor:{" "}
+            <span className="font-mono">{reading.isWet ? "Wet" : "Dry"}</span>
           </p>
-        </div>
-
-        <p className="mt-5 text-[11px] text-slate-500">
-          Moisture sensor:{" "}
-          <span className="font-mono">{reading.isWet ? "Wet" : "Dry"}</span>
-        </p>
-      </article>
+        </article>
+      )}
 
       {/* Card 4: Smart Dustbin */}
-      <article
-        className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-          dustbinLevel === "danger"
-            ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
-            : dustbinLevel === "warning"
-            ? "border-amber-500/40 bg-slate-900/85"
-            : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  dustbinLevel === "danger"
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-                    : dustbinLevel === "warning"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-slate-700 bg-slate-800/80 text-violet-400"
-                }`}
-              >
-                <Trash2 className="h-5 w-5" />
+      {showDustbin && (
+        <article
+          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+            dustbinLevel === "danger"
+              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              : dustbinLevel === "warning"
+              ? "border-amber-500/40 bg-slate-900/85"
+              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                    dustbinLevel === "danger"
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      : dustbinLevel === "warning"
+                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      : "border-slate-700 bg-slate-800/80 text-violet-400"
+                  }`}
+                >
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  Waste Bin
+                </span>
               </div>
-              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                Waste Bin
-              </span>
+              <StatusBadge level={dustbinLevel} />
             </div>
-            <StatusBadge level={dustbinLevel} />
+
+            <h3
+              className={`mt-5 text-xl font-bold leading-snug ${
+                dustbinLevel === "danger"
+                  ? "text-rose-200"
+                  : dustbinLevel === "warning"
+                  ? "text-amber-200"
+                  : "text-white"
+              }`}
+            >
+              {dustbinHeadline}
+            </h3>
           </div>
 
-          <h3
-            className={`mt-5 text-xl font-bold leading-snug ${
-              dustbinLevel === "danger"
-                ? "text-rose-200"
-                : dustbinLevel === "warning"
-                ? "text-amber-200"
-                : "text-white"
-            }`}
-          >
-            {dustbinHeadline}
-          </h3>
-        </div>
-
-        <div className="mt-5 space-y-2.5">
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${dustbinBarColor}`}
-              style={{ width: `${dustbinClamped}%` }}
-            />
+          <div className="mt-5 space-y-2.5">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${dustbinBarColor}`}
+                style={{ width: `${dustbinClamped}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Fill level: <span className="font-mono">{dustbinVal}%</span>{" "}
+              (alert at {thresholds.dustbinLimit}%)
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500">
-            Fill level: <span className="font-mono">{reading.dustbinPct}%</span>{" "}
-            (alert at {thresholds.dustbinLimit}%)
-          </p>
-        </div>
-      </article>
+        </article>
+      )}
     </section>
   );
 }

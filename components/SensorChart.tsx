@@ -27,8 +27,8 @@ interface SensorChartProps {
 interface ChartPoint {
   time: string;
   fullTime: string;
-  temperature: number;
-  gasValue: number;
+  temperature: number | null;
+  gasValue: number | null;
 }
 
 function formatAxisTime(iso?: string): string {
@@ -50,8 +50,11 @@ export function SensorChart({
   const chartData: ChartPoint[] = readings.map((r) => ({
     time: formatAxisTime(r.timestamp ?? r.createdAt),
     fullTime: formatAxisTime(r.timestamp ?? r.createdAt),
-    temperature: Number(r.temperature.toFixed(1)),
-    gasValue: r.gasValue,
+    temperature:
+      typeof r.temperature === "number"
+        ? Number(r.temperature.toFixed(1))
+        : null,
+    gasValue: typeof r.gasValue === "number" ? r.gasValue : null,
   }));
 
   return (
@@ -177,6 +180,7 @@ export function SensorChart({
                 strokeWidth={2.5}
                 dot={{ r: 3, fill: "#fb923c", strokeWidth: 0 }}
                 activeDot={{ r: 5 }}
+                connectNulls
                 isAnimationActive={false}
               />
               <Line
@@ -188,6 +192,7 @@ export function SensorChart({
                 strokeWidth={2.5}
                 dot={{ r: 3, fill: "#38bdf8", strokeWidth: 0 }}
                 activeDot={{ r: 5 }}
+                connectNulls
                 isAnimationActive={false}
               />
             </LineChart>

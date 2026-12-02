@@ -1,11 +1,11 @@
 export interface SensorReading {
   _id?: string;
   nodeId?: string;
-  gasValue: number; // 0 - 4095 ADC
-  temperature: number; // °C
-  humidity: number; // %
-  isWet: boolean; // true = water leak / wet floor
-  dustbinPct: number; // 0 - 100%
+  gasValue: number | null; // 0 - 4095 ADC or null if disconnected
+  temperature: number | null; // °C or null if disconnected
+  humidity: number | null; // % or null if disconnected
+  isWet: boolean | null; // true = water leak / wet floor, or null if disconnected
+  dustbinPct: number | null; // 0 - 100% or null if disconnected
   createdAt?: string;
   timestamp?: string;
 }
@@ -26,6 +26,13 @@ export interface NodeThresholds {
   dustbinLimit: number;
 }
 
+export interface EnabledSensors {
+  gas: boolean;
+  climate: boolean;
+  floor: boolean;
+  dustbin: boolean;
+}
+
 export interface KitchenNode {
   _id: string;
   nodeId: string;
@@ -33,6 +40,7 @@ export interface KitchenNode {
   location: string;
   apiKey: string;
   thresholds: NodeThresholds;
+  enabledSensors: EnabledSensors;
   lastSeen: string | null;
   ownerId: string;
   createdAt: string;
@@ -42,6 +50,13 @@ export const DEFAULT_NODE_THRESHOLDS: NodeThresholds = {
   gasLimit: 2000,
   tempLimit: 38,
   dustbinLimit: 85,
+};
+
+export const DEFAULT_ENABLED_SENSORS: EnabledSensors = {
+  gas: true,
+  climate: true,
+  floor: true,
+  dustbin: true,
 };
 
 export const SENSOR_THRESHOLDS = {
@@ -73,21 +88,35 @@ export interface SensorEvaluation {
 
 export function evaluateSensorStatus(
   reading: SensorReading,
-  thresholds: NodeThresholds = DEFAULT_NODE_THRESHOLDS
+  thresholds: NodeThresholds = DEFAULT_NODE_THRESHOLDS,
+  enabledSensors: EnabledSensors = DEFAULT_ENABLED_SENSORS
 ): SensorEvaluation {
   const gasLimit = thresholds.gasLimit ?? SENSOR_THRESHOLDS.GAS_DANGER;
   const tempLimit = thresholds.tempLimit ?? SENSOR_THRESHOLDS.TEMP_DANGER;
   const dustbinLimit =
     thresholds.dustbinLimit ?? SENSOR_THRESHOLDS.DUSTBIN_DANGER;
 
-  const isGasDanger = reading.gasValue > gasLimit;
-  const isTempDanger = reading.temperature > tempLimit;
-  const isWetDanger = reading.isWet === true;
-  const isDustbinDanger = reading.dustbinPct >= dustbinLimit;
+  const isGasDanger =
+    enabledSensors.gas !== false &&
+    reading.gasValue !== null &&
+    reading.gasValue > gasLimit;
+
+  const isTempDanger =
+    enabledSensors.climate !== false &&
+    reading.temperature !== null &&
+    reading.temperature > tempLimit;
+
+  const isWetDanger =
+    enabledSensors.floor !== false && reading.isWet === true;
+
+  const isDustbinDanger =
+    enabledSensors.dustbin !== false &&
+    reading.dustbinPct !== null &&
+    reading.dustbinPct >= dustbinLimit;
 
   const activeHazards: HazardItem[] = [];
 
-  if (isGasDanger) {
+  if (isGasDanger && reading.gasValue !== null) {
     activeHazards.push({
       id: "gas",
       label: "Gas & Smoke Leak",
@@ -96,7 +125,7 @@ export function evaluateSensorStatus(
       detail: `${reading.gasValue} ADC (> ${gasLimit})`,
     });
   }
-  if (isTempDanger) {
+  if (isTempDanger && reading.temperature !== null) {
     activeHazards.push({
       id: "temperature",
       label: "High Kitchen Heat",
@@ -114,7 +143,7 @@ export function evaluateSensorStatus(
       detail: "Moisture sensor triggered",
     });
   }
-  if (isDustbinDanger) {
+  if (isDustbinDanger && reading.dustbinPct !== null) {
     activeHazards.push({
       id: "dustbin",
       label: "Dustbin Full",

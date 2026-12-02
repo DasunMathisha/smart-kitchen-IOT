@@ -14,7 +14,11 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { buildEsp32ConfigSnippet } from "@/components/AddNodeModal";
-import type { KitchenNode } from "@/lib/thresholds";
+import {
+  DEFAULT_ENABLED_SENSORS,
+  type EnabledSensors,
+  type KitchenNode,
+} from "@/lib/thresholds";
 
 interface NodeSettingsViewProps {
   nodes: KitchenNode[];
@@ -118,7 +122,58 @@ function NodeSettingsForm({
     message: string;
   } | null>(null);
 
+  const [enabledSensors, setEnabledSensors] = useState<EnabledSensors>({
+    gas: node.enabledSensors?.gas ?? DEFAULT_ENABLED_SENSORS.gas,
+    climate: node.enabledSensors?.climate ?? DEFAULT_ENABLED_SENSORS.climate,
+    floor: node.enabledSensors?.floor ?? DEFAULT_ENABLED_SENSORS.floor,
+    dustbin: node.enabledSensors?.dustbin ?? DEFAULT_ENABLED_SENSORS.dustbin,
+  });
+  const [togglingSensor, setTogglingSensor] = useState<
+    keyof EnabledSensors | null
+  >(null);
+  const [toggleNotice, setToggleNotice] = useState<string | null>(null);
+
   const snippet = buildEsp32ConfigSnippet(node.nodeId, node.apiKey);
+
+  const handleToggleSensor = async (key: keyof EnabledSensors) => {
+    const nextValue = !enabledSensors[key];
+    const nextState: EnabledSensors = {
+      ...enabledSensors,
+      [key]: nextValue,
+    };
+
+    setEnabledSensors(nextState);
+    setTogglingSensor(key);
+    setToggleNotice(null);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/nodes/${encodeURIComponent(node._id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabledSensors: nextState }),
+      });
+
+      const data = (await res.json()) as {
+        node?: KitchenNode;
+        error?: string;
+      };
+
+      if (!res.ok || !data.node) {
+        setEnabledSensors(enabledSensors);
+        setError(data.error ?? "Failed to update sensor visibility.");
+        return;
+      }
+
+      onNodeUpdated(data.node);
+      setToggleNotice("Sensor visibility updated.");
+    } catch {
+      setEnabledSensors(enabledSensors);
+      setError("Network error while updating sensor visibility.");
+    } finally {
+      setTogglingSensor(null);
+    }
+  };
 
   const handleCopyKey = async () => {
     try {
@@ -388,6 +443,85 @@ function NodeSettingsForm({
             <span>{testEmailStatus.message}</span>
           </div>
         )}
+
+        {/* Enable / Disable Sensors */}
+        <div className="space-y-3 border-t border-slate-800 pt-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-semibold text-white">
+                Active Sensors
+              </h4>
+              <p className="text-xs text-slate-400">
+                Hide sensors that are not installed or under maintenance
+              </p>
+            </div>
+            {toggleNotice && (
+              <span className="text-[11px] font-medium text-emerald-400">
+                {toggleNotice}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {(
+              [
+                { key: "gas", label: "Gas & Smoke", hint: "Air Quality card" },
+                {
+                  key: "climate",
+                  label: "Kitchen Climate",
+                  hint: "Temp & Humidity card",
+                },
+                {
+                  key: "floor",
+                  label: "Floor Safety",
+                  hint: "Rain / Water leak card",
+                },
+                {
+                  key: "dustbin",
+                  label: "Waste Bin",
+                  hint: "Smart Dustbin card",
+                },
+              ] as const
+            ).map((item) => {
+              const isEnabled = enabledSensors[item.key];
+              const isBusy = togglingSensor === item.key;
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={isEnabled}
+                  disabled={isBusy}
+                  onClick={() => void handleToggleSensor(item.key)}
+                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isEnabled
+                      ? "border-emerald-500/35 bg-emerald-500/10"
+                      : "border-slate-800 bg-slate-950/60"
+                  }`}
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-white">
+                      {item.label}
+                    </p>
+                    <p className="text-[11px] text-slate-400">{item.hint}</p>
+                  </div>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
+                      isEnabled ? "bg-emerald-500" : "bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                        isEnabled ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Right Column: API Key + Copy ESP32 Config Snippet */}

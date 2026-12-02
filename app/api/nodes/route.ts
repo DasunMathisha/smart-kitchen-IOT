@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/mongodb";
-import { DEFAULT_NODE_THRESHOLDS } from "@/lib/thresholds";
+import {
+  DEFAULT_ENABLED_SENSORS,
+  DEFAULT_NODE_THRESHOLDS,
+} from "@/lib/thresholds";
 import { NodeModel } from "@/models/Node";
 
 const NODE_ID_REGEX = /^[A-Z0-9][A-Z0-9_-]{1,31}$/;
@@ -43,6 +46,7 @@ export async function GET() {
         location: "Primary Cooking Line",
         apiKey: crypto.randomBytes(16).toString("hex"),
         thresholds: { ...DEFAULT_NODE_THRESHOLDS },
+        enabledSensors: { ...DEFAULT_ENABLED_SENSORS },
         lastSeen: null,
         ownerId: user.id,
       });
@@ -55,6 +59,7 @@ export async function GET() {
         const patch: Record<string, unknown> = {};
         let resolvedApiKey = node.apiKey;
         let resolvedThresholds = node.thresholds;
+        let resolvedEnabledSensors = node.enabledSensors;
 
         if (!resolvedApiKey) {
           resolvedApiKey = crypto.randomBytes(16).toString("hex");
@@ -69,6 +74,16 @@ export async function GET() {
           resolvedThresholds = { ...DEFAULT_NODE_THRESHOLDS };
           patch.thresholds = resolvedThresholds;
         }
+        if (
+          !resolvedEnabledSensors ||
+          typeof resolvedEnabledSensors.gas !== "boolean" ||
+          typeof resolvedEnabledSensors.climate !== "boolean" ||
+          typeof resolvedEnabledSensors.floor !== "boolean" ||
+          typeof resolvedEnabledSensors.dustbin !== "boolean"
+        ) {
+          resolvedEnabledSensors = { ...DEFAULT_ENABLED_SENSORS };
+          patch.enabledSensors = resolvedEnabledSensors;
+        }
 
         if (Object.keys(patch).length > 0) {
           await NodeModel.updateOne({ _id: node._id }, { $set: patch });
@@ -78,6 +93,7 @@ export async function GET() {
           ...node,
           apiKey: resolvedApiKey,
           thresholds: resolvedThresholds,
+          enabledSensors: resolvedEnabledSensors,
         };
       })
     );
@@ -170,6 +186,7 @@ export async function POST(request: NextRequest) {
       location,
       apiKey: crypto.randomBytes(16).toString("hex"),
       thresholds: { ...DEFAULT_NODE_THRESHOLDS },
+      enabledSensors: { ...DEFAULT_ENABLED_SENSORS },
       lastSeen: null,
       ownerId: user.id,
     });

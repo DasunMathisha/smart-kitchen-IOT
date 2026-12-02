@@ -3,7 +3,9 @@ import { NextRequest, NextResponse, connection } from "next/server";
 import { sendDangerAlertEmail } from "@/lib/email";
 import { connectToDatabase } from "@/lib/mongodb";
 import {
+  DEFAULT_ENABLED_SENSORS,
   DEFAULT_NODE_THRESHOLDS,
+  type EnabledSensors,
   type NodeThresholds,
 } from "@/lib/thresholds";
 import { AlertLogModel } from "@/models/AlertLog";
@@ -25,11 +27,11 @@ globalThis.emailAlertCooldowns = emailCooldownMap;
 
 interface IncomingSensorPayload {
   nodeId: string;
-  gasValue: number;
-  temperature: number;
-  humidity: number;
-  isWet: boolean;
-  dustbinPct: number;
+  gasValue: number | null;
+  temperature: number | null;
+  humidity: number | null;
+  isWet: boolean | null;
+  dustbinPct: number | null;
 }
 
 interface PendingAlertWithMeta {
@@ -48,6 +50,10 @@ interface PendingAlertWithMeta {
 
 function isFiniteNumber(val: unknown): val is number {
   return typeof val === "number" && Number.isFinite(val);
+}
+
+function isNullish(val: unknown): val is null | undefined {
+  return val === null || val === undefined;
 }
 
 function safeKeyEquals(a: string, b: string): boolean {
@@ -82,48 +88,79 @@ function validatePayload(
     nodeId = normalized;
   }
 
-  if (!isFiniteNumber(raw.gasValue) || raw.gasValue < 0 || raw.gasValue > 4095) {
-    return {
-      ok: false,
-      error: "gasValue must be a finite number between 0 and 4095.",
-    };
+  let gasValue: number | null = null;
+  if (!isNullish(raw.gasValue)) {
+    if (
+      !isFiniteNumber(raw.gasValue) ||
+      raw.gasValue < 0 ||
+      raw.gasValue > 4095
+    ) {
+      return {
+        ok: false,
+        error: "gasValue must be null or a finite number between 0 and 4095.",
+      };
+    }
+    gasValue = raw.gasValue;
   }
 
-  if (!isFiniteNumber(raw.temperature)) {
-    return { ok: false, error: "temperature must be a finite number (°C)." };
+  let temperature: number | null = null;
+  if (!isNullish(raw.temperature)) {
+    if (!isFiniteNumber(raw.temperature)) {
+      return {
+        ok: false,
+        error: "temperature must be null or a finite number (°C).",
+      };
+    }
+    temperature = raw.temperature;
   }
 
-  if (!isFiniteNumber(raw.humidity) || raw.humidity < 0 || raw.humidity > 100) {
-    return {
-      ok: false,
-      error: "humidity must be a finite number between 0 and 100.",
-    };
+  let humidity: number | null = null;
+  if (!isNullish(raw.humidity)) {
+    if (
+      !isFiniteNumber(raw.humidity) ||
+      raw.humidity < 0 ||
+      raw.humidity > 100
+    ) {
+      return {
+        ok: false,
+        error: "humidity must be null or a finite number between 0 and 100.",
+      };
+    }
+    humidity = raw.humidity;
   }
 
-  if (typeof raw.isWet !== "boolean") {
-    return { ok: false, error: "isWet must be a boolean." };
+  let isWet: boolean | null = null;
+  if (!isNullish(raw.isWet)) {
+    if (typeof raw.isWet !== "boolean") {
+      return { ok: false, error: "isWet must be null or a boolean." };
+    }
+    isWet = raw.isWet;
   }
 
-  if (
-    !isFiniteNumber(raw.dustbinPct) ||
-    raw.dustbinPct < 0 ||
-    raw.dustbinPct > 100
-  ) {
-    return {
-      ok: false,
-      error: "dustbinPct must be a finite number between 0 and 100.",
-    };
+  let dustbinPct: number | null = null;
+  if (!isNullish(raw.dustbinPct)) {
+    if (
+      !isFiniteNumber(raw.dustbinPct) ||
+      raw.dustbinPct < 0 ||
+      raw.dustbinPct > 100
+    ) {
+      return {
+        ok: false,
+        error: "dustbinPct must be null or a finite number between 0 and 100.",
+      };
+    }
+    dustbinPct = raw.dustbinPct;
   }
 
   return {
     ok: true,
     data: {
       nodeId,
-      gasValue: raw.gasValue,
-      temperature: raw.temperature,
-      humidity: raw.humidity,
-      isWet: raw.isWet,
-      dustbinPct: raw.dustbinPct,
+      gasValue,
+      temperature,
+      humidity,
+      isWet,
+      dustbinPct,
     },
   };
 }
@@ -131,15 +168,21 @@ function validatePayload(
 function buildAlertsForReading(
   data: IncomingSensorPayload,
   thresholds: NodeThresholds,
+  enabledSensors: EnabledSensors,
   timestamp: Date
 ): PendingAlertWithMeta[] {
   const alerts: PendingAlertWithMeta[] = [];
 
-  if (data.gasValue > thresholds.gasLimit) {
+  if (
+    enabledSensors.gas !== false &&
+    data.gasValue !== null &&
+    data.gasValue > thresholds.gasLimit
+  ) {
     alerts.push({
       sensorKey: "gas",
       currentReading: `${data.gasValue} ADC (limit > ${thresholds.gasLimit})`,
-      recommendedAction: "Turn off gas valve & ventilate the kitchen immediately.",
+      recommendedAction:
+        "Turn off gas valve & ventilate the kitchen immediately.",
       doc: {
         nodeId: data.nodeId,
         sensorName: "Gas & Smoke",
@@ -154,11 +197,16 @@ function buildAlertsForReading(
     });
   }
 
-  if (data.temperature > thresholds.tempLimit) {
+  if (
+    enabledSensors.climate !== false &&
+    data.temperature !== null &&
+    data.temperature > thresholds.tempLimit
+  ) {
     alerts.push({
       sensorKey: "temperature",
       currentReading: `${data.temperature.toFixed(1)}°C (limit > ${thresholds.tempLimit}°C)`,
-      recommendedAction: "Check exhaust hood, ovens & cooling ventilation immediately.",
+      recommendedAction:
+        "Check exhaust hood, ovens & cooling ventilation immediately.",
       doc: {
         nodeId: data.nodeId,
         sensorName: "Temperature",
@@ -171,11 +219,12 @@ function buildAlertsForReading(
     });
   }
 
-  if (data.isWet === true) {
+  if (enabledSensors.floor !== false && data.isWet === true) {
     alerts.push({
       sensorKey: "water",
       currentReading: "Wet Floor / Water Leak Detected",
-      recommendedAction: "Place a wet floor sign & shut off nearby water supply.",
+      recommendedAction:
+        "Place a wet floor sign & shut off nearby water supply.",
       doc: {
         nodeId: data.nodeId,
         sensorName: "Floor Moisture",
@@ -187,7 +236,11 @@ function buildAlertsForReading(
     });
   }
 
-  if (data.dustbinPct >= thresholds.dustbinLimit) {
+  if (
+    enabledSensors.dustbin !== false &&
+    data.dustbinPct !== null &&
+    data.dustbinPct >= thresholds.dustbinLimit
+  ) {
     alerts.push({
       sensorKey: "dustbin",
       currentReading: `${data.dustbinPct}% full (limit >= ${thresholds.dustbinLimit}%)`,
@@ -343,6 +396,13 @@ export async function POST(request: NextRequest) {
         node.thresholds?.dustbinLimit ?? DEFAULT_NODE_THRESHOLDS.dustbinLimit,
     };
 
+    const enabledSensors: EnabledSensors = {
+      gas: node.enabledSensors?.gas ?? DEFAULT_ENABLED_SENSORS.gas,
+      climate: node.enabledSensors?.climate ?? DEFAULT_ENABLED_SENSORS.climate,
+      floor: node.enabledSensors?.floor ?? DEFAULT_ENABLED_SENSORS.floor,
+      dustbin: node.enabledSensors?.dustbin ?? DEFAULT_ENABLED_SENSORS.dustbin,
+    };
+
     const now = new Date();
     const reading = await SensorReadingModel.create({
       ...validation.data,
@@ -352,6 +412,7 @@ export async function POST(request: NextRequest) {
     const pendingAlerts = buildAlertsForReading(
       validation.data,
       thresholds,
+      enabledSensors,
       now
     );
 

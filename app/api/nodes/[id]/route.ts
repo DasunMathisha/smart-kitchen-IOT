@@ -121,6 +121,33 @@ export async function PATCH(
     );
   }
 
+  if (raw.enabledSensors !== undefined) {
+    if (
+      !raw.enabledSensors ||
+      typeof raw.enabledSensors !== "object" ||
+      Array.isArray(raw.enabledSensors)
+    ) {
+      return NextResponse.json(
+        { error: "enabledSensors must be an object." },
+        { status: 400 }
+      );
+    }
+
+    const es = raw.enabledSensors as Record<string, unknown>;
+    const sensorKeys = ["gas", "climate", "floor", "dustbin"] as const;
+    for (const key of sensorKeys) {
+      if (es[key] !== undefined) {
+        if (typeof es[key] !== "boolean") {
+          return NextResponse.json(
+            { error: `enabledSensors.${key} must be a boolean.` },
+            { status: 400 }
+          );
+        }
+        updateFields[`enabledSensors.${key}`] = es[key];
+      }
+    }
+  }
+
   if (Object.keys(updateFields).length === 0) {
     return NextResponse.json(
       { error: "No valid fields provided to update." },

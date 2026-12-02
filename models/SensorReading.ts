@@ -12,33 +12,39 @@ const SensorReadingSchema = new Schema(
     },
     gasValue: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
       min: 0,
       max: 4095,
     },
     temperature: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
     },
     humidity: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
       min: 0,
       max: 100,
     },
     isWet: {
       type: Boolean,
-      required: true,
+      required: false,
+      default: null,
     },
     dustbinPct: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
       min: 0,
       max: 100,
     },
     timestamp: {
       type: Date,
       default: Date.now,
+      index: true,
     },
   },
   {
@@ -47,10 +53,24 @@ const SensorReadingSchema = new Schema(
 );
 
 SensorReadingSchema.index({ nodeId: 1, timestamp: -1 });
+SensorReadingSchema.index({ timestamp: -1 });
 
-SensorReadingSchema.index({ timestamp: -1 }, { expireAfterSeconds: 172800 });
 export type SensorReadingDocument = InferSchemaType<typeof SensorReadingSchema>;
 
+const existingSensorModel = mongoose.models.SensorReading as
+  | Model<SensorReadingDocument>
+  | undefined;
+
+if (
+  existingSensorModel &&
+  process.env.NODE_ENV === "development" &&
+  existingSensorModel.schema.path("gasValue")?.options?.required === true
+) {
+  delete mongoose.models.SensorReading;
+}
+
 export const SensorReadingModel: Model<SensorReadingDocument> =
-  (mongoose.models.SensorReading as Model<SensorReadingDocument> | undefined) ??
+  (mongoose.models.SensorReading as
+    | Model<SensorReadingDocument>
+    | undefined) ??
   mongoose.model<SensorReadingDocument>("SensorReading", SensorReadingSchema);

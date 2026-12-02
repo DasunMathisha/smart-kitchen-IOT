@@ -25,6 +25,16 @@ const ThresholdsSchema = new Schema(
   { _id: false }
 );
 
+const EnabledSensorsSchema = new Schema(
+  {
+    gas: { type: Boolean, default: true },
+    climate: { type: Boolean, default: true },
+    floor: { type: Boolean, default: true },
+    dustbin: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
 const NodeSchema = new Schema(
   {
     nodeId: {
@@ -62,6 +72,15 @@ const NodeSchema = new Schema(
         dustbinLimit: 85,
       }),
     },
+    enabledSensors: {
+      type: EnabledSensorsSchema,
+      default: () => ({
+        gas: true,
+        climate: true,
+        floor: true,
+        dustbin: true,
+      }),
+    },
     lastSeen: {
       type: Date,
       default: null,
@@ -92,7 +111,8 @@ if (
   existingNodeModel &&
   process.env.NODE_ENV === "development" &&
   (!existingNodeModel.schema.path("apiKey") ||
-    !existingNodeModel.schema.path("lastSeen"))
+    !existingNodeModel.schema.path("lastSeen") ||
+    !existingNodeModel.schema.path("enabledSensors"))
 ) {
   delete mongoose.models.Node;
 }

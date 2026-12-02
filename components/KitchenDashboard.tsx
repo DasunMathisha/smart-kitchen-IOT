@@ -18,10 +18,12 @@ import { AlertHistoryTable } from "@/components/AlertHistoryTable";
 import { DeveloperTestPanel } from "@/components/DeveloperTestPanel";
 import { playAlertBeep, unlockAudioContext } from "@/lib/alertSound";
 import {
+  DEFAULT_ENABLED_SENSORS,
   DEFAULT_NODE_THRESHOLDS,
   evaluateSensorStatus,
   isNodeOffline,
   type AlertLogItem,
+  type EnabledSensors,
   type KitchenNode,
   type NodeThresholds,
   type SensorReading,
@@ -43,6 +45,7 @@ interface NodePublicMeta {
   name: string;
   location: string;
   thresholds?: NodeThresholds;
+  enabledSensors?: EnabledSensors;
   lastSeen?: string | null;
 }
 
@@ -113,6 +116,14 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     [activeNode, nodeMeta]
   );
 
+  const activeEnabledSensors: EnabledSensors = useMemo(
+    () =>
+      activeNode?.enabledSensors ??
+      nodeMeta?.enabledSensors ??
+      DEFAULT_ENABLED_SENSORS,
+    [activeNode, nodeMeta]
+  );
+
   const effectiveLastSeen = nodeMeta?.lastSeen ?? activeNode?.lastSeen ?? null;
   const offline = !isLoading && isNodeOffline(effectiveLastSeen, nowMs);
 
@@ -131,7 +142,8 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     (
       reading: SensorReading,
       nodeId: string,
-      thresholds: NodeThresholds
+      thresholds: NodeThresholds,
+      enabledSensors: EnabledSensors
     ) => {
       const now = Date.now();
       const alertsToNotify: Array<{
@@ -140,7 +152,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         body: string;
       }> = [];
 
-      if (reading.gasValue > thresholds.gasLimit) {
+      if (
+        enabledSensors.gas !== false &&
+        reading.gasValue !== null &&
+        reading.gasValue > thresholds.gasLimit
+      ) {
         alertsToNotify.push({
           key: `${nodeId}:gas`,
           title: `[${nodeId}] Danger: Gas & Smoke`,
@@ -148,7 +164,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         });
       }
 
-      if (reading.temperature > thresholds.tempLimit) {
+      if (
+        enabledSensors.climate !== false &&
+        reading.temperature !== null &&
+        reading.temperature > thresholds.tempLimit
+      ) {
         alertsToNotify.push({
           key: `${nodeId}:temperature`,
           title: `[${nodeId}] Danger: High Temperature`,
@@ -156,7 +176,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         });
       }
 
-      if (reading.isWet === true) {
+      if (enabledSensors.floor !== false && reading.isWet === true) {
         alertsToNotify.push({
           key: `${nodeId}:water`,
           title: `[${nodeId}] Danger: Wet Floor Leak`,
@@ -164,7 +184,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         });
       }
 
-      if (reading.dustbinPct >= thresholds.dustbinLimit) {
+      if (
+        enabledSensors.dustbin !== false &&
+        reading.dustbinPct !== null &&
+        reading.dustbinPct >= thresholds.dustbinLimit
+      ) {
         alertsToNotify.push({
           key: `${nodeId}:dustbin`,
           title: `[${nodeId}] Danger: Smart Dustbin Full`,
@@ -284,13 +308,20 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
 
         const thresholdsForAlerts =
           data.nodeMeta?.thresholds ?? DEFAULT_NODE_THRESHOLDS;
+        const enabledForAlerts =
+          data.nodeMeta?.enabledSensors ?? DEFAULT_ENABLED_SENSORS;
         const offlineNow = isNodeOffline(
           data.nodeMeta?.lastSeen ?? null,
           currentNow
         );
 
         if (data.latest && !offlineNow) {
-          triggerAlertsIfNeeded(data.latest, targetNodeId, thresholdsForAlerts);
+          triggerAlertsIfNeeded(
+            data.latest,
+            targetNodeId,
+            thresholdsForAlerts,
+            enabledForAlerts
+          );
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -368,7 +399,12 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     }
 
     if (latest && !offline) {
-      triggerAlertsIfNeeded(latest, selectedNodeId, activeThresholds);
+      triggerAlertsIfNeeded(
+        latest,
+        selectedNodeId,
+        activeThresholds,
+        activeEnabledSensors
+      );
     }
   };
 
@@ -407,6 +443,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
             name: updatedNode.name,
             location: updatedNode.location,
             thresholds: updatedNode.thresholds,
+            enabledSensors: updatedNode.enabledSensors,
           }
         : prev
     );
@@ -431,7 +468,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   };
 
   const activeReading = latest ?? EMPTY_BASELINE_READING;
-  const evaluation = evaluateSensorStatus(activeReading, activeThresholds);
+  const evaluation = evaluateSensorStatus(
+    activeReading,
+    activeThresholds,
+    activeEnabledSensors
+  );
   const activeNodeName =
     activeNode?.name ??
     nodeMeta?.name ??
@@ -500,6 +541,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
                 reading={activeReading}
                 evaluation={evaluation}
                 thresholds={activeThresholds}
+                enabledSensors={activeEnabledSensors}
                 isOffline={offline}
               />
 
