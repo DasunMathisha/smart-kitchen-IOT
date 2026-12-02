@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/mongodb";
+import { DEFAULT_NODE_THRESHOLDS } from "@/lib/thresholds";
 import { NodeModel } from "@/models/Node";
 
 const NODE_ID_REGEX = /^[A-Z0-9][A-Z0-9_-]{1,31}$/;
@@ -15,12 +17,43 @@ export async function GET() {
 
   try {
     await connectToDatabase();
-    const nodes = await NodeModel.find({ ownerId: user.id })
-      .sort({ createdAt: 1 })
-      .lean();
+    let nodes = await NodeModel.find({ ownerId: user.id }).sort({ createdAt: 1 });
+
+    // Auto-provision default KITCHEN-01 for a fresh account if unclaimed
+    if (nodes.length === 0) {
+      const kitchen01Taken = await NodeModel.exists({ nodeId: "KITCHEN-01" });
+      if (!kitchen01Taken) {
+        const defaultNode = await NodeModel.create({
+          nodeId: "KITCHEN-01",
+          name: "Main Kitchen",
+          location: "Primary Cooking Line",
+          apiKey: crypto.randomBytes(16).toString("hex"),
+          thresholds: { ...DEFAULT_NODE_THRESHOLDS },
+          lastSeen: null,
+          ownerId: user.id,
+        });
+        nodes = [defaultNode];
+      }
+    }
+
+    // Backfill apiKey/thresholds on legacy Phase 6 nodes if missing
+    for (const node of nodes) {
+      let dirty = false;
+      if (!node.apiKey) {
+        node.apiKey = crypto.randomBytes(16).toString("hex");
+        dirty = true;
+      }
+      if (!node.thresholds) {
+        node.thresholds = { ...DEFAULT_NODE_THRESHOLDS };
+        dirty = true;
+      }
+      if (dirty) {
+        await node.save();
+      }
+    }
 
     return NextResponse.json(
-      { nodes },
+      { nodes: nodes.map((n) => n.toObject()) },
       {
         status: 200,
         headers: {
@@ -105,6 +138,9 @@ export async function POST(request: NextRequest) {
       nodeId,
       name,
       location,
+      apiKey: crypto.randomBytes(16).toString("hex"),
+      thresholds: { ...DEFAULT_NODE_THRESHOLDS },
+      lastSeen: null,
       ownerId: user.id,
     });
 

@@ -30,6 +30,8 @@ interface StatusBannerProps {
   activeNodeName: string;
   evaluation: SensorEvaluation;
   hasLiveData: boolean;
+  isOffline: boolean;
+  lastSeen: string | null;
   isLoading: boolean;
   error: string | null;
   lastUpdated: string;
@@ -42,10 +44,23 @@ interface StatusBannerProps {
   onLogout: () => void;
 }
 
+function formatLastSeen(lastSeen: string | null): string {
+  if (!lastSeen) return "Never connected";
+  const d = new Date(lastSeen);
+  if (Number.isNaN(d.getTime())) return "Unknown";
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 export function StatusBanner({
   activeNodeName,
   evaluation,
   hasLiveData,
+  isOffline,
+  lastSeen,
   isLoading,
   error,
   lastUpdated,
@@ -75,6 +90,12 @@ export function StatusBanner({
           .map((h) => h.headline)
           .join(" & ")} Detected in ${activeNodeName}`;
 
+  const bannerTone = isOffline
+    ? "border-slate-600/80 bg-slate-900/90 shadow-xl shadow-black/40"
+    : anyDanger
+    ? "border-rose-500/70 bg-rose-950/60 shadow-xl shadow-rose-950/50"
+    : "border-emerald-500/40 bg-emerald-950/35 shadow-xl shadow-emerald-950/30";
+
   return (
     <header className="space-y-5">
       {/* Top Bar */}
@@ -94,6 +115,11 @@ export function StatusBanner({
                   <WifiOff className="h-3 w-3" />
                   Connection Issue
                 </span>
+              ) : isOffline ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/50 bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-rose-200">
+                  <WifiOff className="h-3 w-3" />
+                  DEVICE OFFLINE
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
                   <Radio className="h-3 w-3 animate-pulse text-emerald-400" />
@@ -102,8 +128,11 @@ export function StatusBanner({
               )}
             </div>
             <p className="text-xs text-slate-400">
-              Monitoring <span className="font-medium text-slate-200">{activeNodeName}</span> • Updated{" "}
-              <span className="text-slate-300">{lastUpdated}</span>
+              Monitoring{" "}
+              <span className="font-medium text-slate-200">
+                {activeNodeName}
+              </span>{" "}
+              • Updated <span className="text-slate-300">{lastUpdated}</span>
             </p>
           </div>
         </div>
@@ -164,13 +193,9 @@ export function StatusBanner({
       <div
         role="status"
         aria-live="polite"
-        className={`relative overflow-hidden rounded-2xl border p-6 transition-all duration-300 ${
-          anyDanger
-            ? "border-rose-500/70 bg-rose-950/60 shadow-xl shadow-rose-950/50"
-            : "border-emerald-500/40 bg-emerald-950/35 shadow-xl shadow-emerald-950/30"
-        }`}
+        className={`relative overflow-hidden rounded-2xl border p-6 transition-all duration-300 ${bannerTone}`}
       >
-        {anyDanger && (
+        {!isOffline && anyDanger && (
           <div className="pointer-events-none absolute inset-0 animate-pulse bg-rose-500/10" />
         )}
 
@@ -178,12 +203,16 @@ export function StatusBanner({
           <div className="flex items-start gap-4 sm:items-center">
             <div
               className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border ${
-                anyDanger
+                isOffline
+                  ? "border-rose-500/40 bg-slate-800 text-rose-300"
+                  : anyDanger
                   ? "animate-pulse border-rose-400/50 bg-rose-500/25 text-rose-200"
                   : "border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
               }`}
             >
-              {anyDanger ? (
+              {isOffline ? (
+                <WifiOff className="h-8 w-8" />
+              ) : anyDanger ? (
                 <ShieldAlert className="h-8 w-8" />
               ) : (
                 <ShieldCheck className="h-8 w-8" />
@@ -193,15 +222,30 @@ export function StatusBanner({
             <div className="space-y-1">
               <h2
                 className={`text-xl font-bold tracking-tight sm:text-2xl ${
-                  anyDanger ? "text-rose-100" : "text-emerald-100"
+                  isOffline
+                    ? "text-slate-100"
+                    : anyDanger
+                    ? "text-rose-100"
+                    : "text-emerald-100"
                 }`}
               >
-                {anyDanger
+                {isOffline
+                  ? `Device Offline — ${activeNodeName} is not reporting`
+                  : anyDanger
                   ? dangerHeadline
                   : "Everything is Safe — No action needed"}
               </h2>
 
-              {anyDanger ? (
+              {isOffline ? (
+                <p className="text-sm text-slate-300">
+                  No live data received in the last 30 seconds (last seen:{" "}
+                  <span className="font-mono text-slate-200">
+                    {formatLastSeen(lastSeen)}
+                  </span>
+                  ). Check ESP32 power &amp; Wi-Fi before relying on sensor
+                  cards below.
+                </p>
+              ) : anyDanger ? (
                 <div className="space-y-1 pt-0.5">
                   {activeHazards.map((hazard) => (
                     <p
@@ -225,17 +269,27 @@ export function StatusBanner({
           <div className="shrink-0">
             <span
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-wider ${
-                anyDanger
+                isOffline
+                  ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                  : anyDanger
                   ? "animate-pulse border-rose-400/60 bg-rose-500/25 text-rose-100"
                   : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
               }`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${
-                  anyDanger ? "bg-rose-300" : "bg-emerald-400"
+                  isOffline
+                    ? "bg-rose-400"
+                    : anyDanger
+                    ? "bg-rose-300"
+                    : "bg-emerald-400"
                 }`}
               />
-              {anyDanger ? "Action Required" : "All Clear"}
+              {isOffline
+                ? "DEVICE OFFLINE"
+                : anyDanger
+                ? "Action Required"
+                : "All Clear"}
             </span>
           </div>
         </div>

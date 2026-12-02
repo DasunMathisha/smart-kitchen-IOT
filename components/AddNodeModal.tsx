@@ -21,14 +21,19 @@ interface AddNodeModalProps {
   onNodeCreated: (node: KitchenNode) => void;
 }
 
-export function buildEsp32ConfigSnippet(nodeId: string): string {
+export function buildEsp32ConfigSnippet(
+  nodeId: string,
+  apiKey = "YOUR_NODE_API_KEY"
+): string {
   const origin =
     typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
   return `// ESP32 HTTP POST Config for ${nodeId}
 const char* SERVER_URL = "${origin}/api/sensors";
 const char* NODE_ID    = "${nodeId}";
+const char* API_KEY    = "${apiKey}";
 
+// Header: x-api-key: ${apiKey}
 // JSON Payload format:
 // {
 //   "nodeId": "${nodeId}",
@@ -124,7 +129,7 @@ export function AddNodeModal({
     if (!createdNode) return;
     try {
       await navigator.clipboard.writeText(
-        buildEsp32ConfigSnippet(createdNode.nodeId)
+        buildEsp32ConfigSnippet(createdNode.nodeId, createdNode.apiKey)
       );
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -206,7 +211,7 @@ export function AddNodeModal({
                 </button>
               </div>
               <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-emerald-300">
-                {buildEsp32ConfigSnippet(createdNode.nodeId)}
+                {buildEsp32ConfigSnippet(createdNode.nodeId, createdNode.apiKey)}
               </pre>
             </div>
 

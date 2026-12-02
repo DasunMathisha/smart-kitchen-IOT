@@ -1,6 +1,11 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
-import { SENSOR_THRESHOLDS } from "@/lib/thresholds";
+import {
+  DEFAULT_NODE_THRESHOLDS,
+  type NodeThresholds,
+} from "@/lib/thresholds";
+import { NodeModel } from "@/models/Node";
 import { SensorReadingModel } from "@/models/SensorReading";
 import { AlertLogModel } from "@/models/AlertLog";
 
@@ -18,6 +23,13 @@ interface IncomingSensorPayload {
 
 function isFiniteNumber(val: unknown): val is number {
   return typeof val === "number" && Number.isFinite(val);
+}
+
+function safeKeyEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function validatePayload(
@@ -93,6 +105,7 @@ function validatePayload(
 
 function buildAlertsForReading(
   data: IncomingSensorPayload,
+  thresholds: NodeThresholds,
   timestamp: Date
 ): Array<{
   nodeId: string;
@@ -111,24 +124,27 @@ function buildAlertsForReading(
     timestamp: Date;
   }> = [];
 
-  if (data.gasValue > SENSOR_THRESHOLDS.GAS_DANGER) {
+  if (data.gasValue > thresholds.gasLimit) {
     alerts.push({
       nodeId: data.nodeId,
       sensorName: "Gas & Smoke",
       value: data.gasValue,
-      message: `[${data.nodeId}] Gas/smoke level reached ${data.gasValue} ADC (limit: > ${SENSOR_THRESHOLDS.GAS_DANGER})`,
-      severity: data.gasValue > 3000 ? "critical" : "danger",
+      message: `[${data.nodeId}] Gas/smoke level reached ${data.gasValue} ADC (limit: > ${thresholds.gasLimit})`,
+      severity:
+        data.gasValue > Math.min(4095, thresholds.gasLimit + 1000)
+          ? "critical"
+          : "danger",
       timestamp,
     });
   }
 
-  if (data.temperature > SENSOR_THRESHOLDS.TEMP_DANGER) {
+  if (data.temperature > thresholds.tempLimit) {
     alerts.push({
       nodeId: data.nodeId,
       sensorName: "Temperature",
       value: data.temperature,
-      message: `[${data.nodeId}] Kitchen temperature reached ${data.temperature.toFixed(1)}°C (limit: > ${SENSOR_THRESHOLDS.TEMP_DANGER}°C)`,
-      severity: data.temperature > 45 ? "critical" : "danger",
+      message: `[${data.nodeId}] Kitchen temperature reached ${data.temperature.toFixed(1)}°C (limit: > ${thresholds.tempLimit}°C)`,
+      severity: data.temperature > thresholds.tempLimit + 7 ? "critical" : "danger",
       timestamp,
     });
   }
@@ -144,12 +160,12 @@ function buildAlertsForReading(
     });
   }
 
-  if (data.dustbinPct >= SENSOR_THRESHOLDS.DUSTBIN_DANGER) {
+  if (data.dustbinPct >= thresholds.dustbinLimit) {
     alerts.push({
       nodeId: data.nodeId,
       sensorName: "Smart Dustbin",
       value: data.dustbinPct,
-      message: `[${data.nodeId}] Smart dustbin capacity reached ${data.dustbinPct}% (limit: >= ${SENSOR_THRESHOLDS.DUSTBIN_DANGER}%)`,
+      message: `[${data.nodeId}] Smart dustbin capacity reached ${data.dustbinPct}% (limit: >= ${thresholds.dustbinLimit}%)`,
       severity: data.dustbinPct >= 95 ? "critical" : "danger",
       timestamp,
     });
@@ -165,7 +181,6 @@ function buildNodeFilter(rawNodeId: string | null): Record<string, unknown> {
 
   const normalized = rawNodeId.trim().toUpperCase();
   if (normalized === DEFAULT_NODE_ID) {
-    // Include legacy records created before nodeId was introduced
     return {
       $or: [{ nodeId: DEFAULT_NODE_ID }, { nodeId: { $exists: false } }],
     };
@@ -190,8 +205,45 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: validation.error }, { status: 400 });
   }
 
+  const headerKey = request.headers.get("x-api-key")?.trim() ?? "";
+  const bodyKey =
+    typeof (rawBody as Record<string, unknown>).apiKey === "string"
+      ? ((rawBody as Record<string, unknown>).apiKey as string).trim()
+      : "";
+  const providedApiKey = headerKey || bodyKey;
+
+  if (!providedApiKey) {
+    return NextResponse.json(
+      {
+        error:
+          "Unauthorized: missing API key. Provide x-api-key header or apiKey in JSON body.",
+      },
+      { status: 401 }
+    );
+  }
+
   try {
     await connectToDatabase();
+
+    const node = await NodeModel.findOne({
+      nodeId: validation.data.nodeId,
+    }).lean();
+
+    if (!node || !node.apiKey || !safeKeyEquals(providedApiKey, node.apiKey)) {
+      return NextResponse.json(
+        { error: "Unauthorized: invalid nodeId or API key." },
+        { status: 401 }
+      );
+    }
+
+    const thresholds: NodeThresholds = {
+      gasLimit:
+        node.thresholds?.gasLimit ?? DEFAULT_NODE_THRESHOLDS.gasLimit,
+      tempLimit:
+        node.thresholds?.tempLimit ?? DEFAULT_NODE_THRESHOLDS.tempLimit,
+      dustbinLimit:
+        node.thresholds?.dustbinLimit ?? DEFAULT_NODE_THRESHOLDS.dustbinLimit,
+    };
 
     const now = new Date();
     const reading = await SensorReadingModel.create({
@@ -199,17 +251,28 @@ export async function POST(request: NextRequest) {
       timestamp: now,
     });
 
-    const pendingAlerts = buildAlertsForReading(validation.data, now);
-    const alertsCreated =
+    const pendingAlerts = buildAlertsForReading(
+      validation.data,
+      thresholds,
+      now
+    );
+
+    const [alertsCreated] = await Promise.all([
       pendingAlerts.length > 0
-        ? await AlertLogModel.insertMany(pendingAlerts)
-        : [];
+        ? AlertLogModel.insertMany(pendingAlerts)
+        : Promise.resolve([]),
+      NodeModel.updateOne(
+        { _id: node._id },
+        { $set: { lastSeen: now } }
+      ),
+    ]);
 
     return NextResponse.json(
       {
         reading,
         dangerDetected: alertsCreated.length > 0,
         alertsCreated,
+        lastSeen: now.toISOString(),
       },
       { status: 201 }
     );
@@ -229,11 +292,17 @@ export async function GET(request: NextRequest) {
     await connectToDatabase();
 
     const nodeParam = request.nextUrl.searchParams.get("nodeId");
+    const normalizedNodeId = nodeParam ? nodeParam.trim().toUpperCase() : null;
     const filter = buildNodeFilter(nodeParam);
 
-    const [recentDesc, alerts] = await Promise.all([
+    const [recentDesc, alerts, nodeMeta] = await Promise.all([
       SensorReadingModel.find(filter).sort({ timestamp: -1 }).limit(20).lean(),
       AlertLogModel.find(filter).sort({ timestamp: -1 }).limit(20).lean(),
+      normalizedNodeId
+        ? NodeModel.findOne({ nodeId: normalizedNodeId })
+            .select("-apiKey")
+            .lean()
+        : Promise.resolve(null),
     ]);
 
     const latest = recentDesc[0] ?? null;
@@ -241,7 +310,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
-        nodeId: nodeParam ? nodeParam.trim().toUpperCase() : null,
+        nodeId: normalizedNodeId,
+        nodeMeta,
         latest,
         readings,
         alerts,

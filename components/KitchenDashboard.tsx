@@ -9,16 +9,19 @@ import {
 } from "@/components/StatusBanner";
 import { NodeManagerBar } from "@/components/NodeManagerBar";
 import { AddNodeModal } from "@/components/AddNodeModal";
+import { NodeSettingsModal } from "@/components/NodeSettingsModal";
 import { SensorCards } from "@/components/SensorCards";
 import { SensorChart } from "@/components/SensorChart";
 import { AlertHistoryTable } from "@/components/AlertHistoryTable";
 import { DeveloperTestPanel } from "@/components/DeveloperTestPanel";
 import { playAlertBeep, unlockAudioContext } from "@/lib/alertSound";
 import {
+  DEFAULT_NODE_THRESHOLDS,
   evaluateSensorStatus,
-  SENSOR_THRESHOLDS,
+  isNodeOffline,
   type AlertLogItem,
   type KitchenNode,
+  type NodeThresholds,
   type SensorReading,
 } from "@/lib/thresholds";
 
@@ -34,8 +37,16 @@ const EMPTY_BASELINE_READING: SensorReading = {
   dustbinPct: 0,
 };
 
+interface NodePublicMeta {
+  name: string;
+  location: string;
+  thresholds?: NodeThresholds;
+  lastSeen?: string | null;
+}
+
 interface SensorsApiResponse {
   nodeId: string | null;
+  nodeMeta: NodePublicMeta | null;
   latest: SensorReading | null;
   readings: SensorReading[];
   alerts: AlertLogItem[];
@@ -55,10 +66,14 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   const [nodes, setNodes] = useState<KitchenNode[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string>(DEFAULT_NODE_ID);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] =
+    useState<boolean>(false);
 
+  const [nodeMeta, setNodeMeta] = useState<NodePublicMeta | null>(null);
   const [latest, setLatest] = useState<SensorReading | null>(null);
   const [readings, setReadings] = useState<SensorReading[]>([]);
   const [alerts, setAlerts] = useState<AlertLogItem[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
@@ -79,6 +94,22 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     selectedNodeRef.current = selectedNodeId;
   }, [selectedNodeId]);
 
+  const activeNode = useMemo(
+    () => nodes.find((n) => n.nodeId === selectedNodeId) ?? null,
+    [nodes, selectedNodeId]
+  );
+
+  const activeThresholds: NodeThresholds = useMemo(
+    () =>
+      activeNode?.thresholds ??
+      nodeMeta?.thresholds ??
+      DEFAULT_NODE_THRESHOLDS,
+    [activeNode, nodeMeta]
+  );
+
+  const effectiveLastSeen = nodeMeta?.lastSeen ?? activeNode?.lastSeen ?? null;
+  const offline = !isLoading && isNodeOffline(effectiveLastSeen, nowMs);
+
   const suggestedNodeId = useMemo(() => {
     const existingIds = new Set(nodes.map((n) => n.nodeId));
     for (let i = 1; i <= 99; i++) {
@@ -91,7 +122,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   }, [nodes]);
 
   const triggerAlertsIfNeeded = useCallback(
-    (reading: SensorReading, nodeId: string) => {
+    (
+      reading: SensorReading,
+      nodeId: string,
+      thresholds: NodeThresholds
+    ) => {
       const now = Date.now();
       const alertsToNotify: Array<{
         key: string;
@@ -99,19 +134,19 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         body: string;
       }> = [];
 
-      if (reading.gasValue > SENSOR_THRESHOLDS.GAS_DANGER) {
+      if (reading.gasValue > thresholds.gasLimit) {
         alertsToNotify.push({
           key: `${nodeId}:gas`,
           title: `[${nodeId}] Danger: Gas & Smoke`,
-          body: `Gas & Smoke reading reached ${reading.gasValue} ADC (limit > ${SENSOR_THRESHOLDS.GAS_DANGER}).`,
+          body: `Gas & Smoke reading reached ${reading.gasValue} ADC (limit > ${thresholds.gasLimit}).`,
         });
       }
 
-      if (reading.temperature > SENSOR_THRESHOLDS.TEMP_DANGER) {
+      if (reading.temperature > thresholds.tempLimit) {
         alertsToNotify.push({
           key: `${nodeId}:temperature`,
           title: `[${nodeId}] Danger: High Temperature`,
-          body: `Temperature reached ${reading.temperature.toFixed(1)}°C (limit > ${SENSOR_THRESHOLDS.TEMP_DANGER}°C).`,
+          body: `Temperature reached ${reading.temperature.toFixed(1)}°C (limit > ${thresholds.tempLimit}°C).`,
         });
       }
 
@@ -123,11 +158,11 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
         });
       }
 
-      if (reading.dustbinPct >= SENSOR_THRESHOLDS.DUSTBIN_DANGER) {
+      if (reading.dustbinPct >= thresholds.dustbinLimit) {
         alertsToNotify.push({
           key: `${nodeId}:dustbin`,
           title: `[${nodeId}] Danger: Smart Dustbin Full`,
-          body: `Smart Dustbin level reached ${reading.dustbinPct}% (limit >= ${SENSOR_THRESHOLDS.DUSTBIN_DANGER}%).`,
+          body: `Smart Dustbin level reached ${reading.dustbinPct}% (limit >= ${thresholds.dustbinLimit}%).`,
         });
       }
 
@@ -218,13 +253,36 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           return;
         }
 
+        const currentNow = Date.now();
+        setNowMs(currentNow);
+        setNodeMeta(data.nodeMeta ?? null);
         setLatest(data.latest ?? null);
         setReadings(Array.isArray(data.readings) ? data.readings : []);
         setAlerts(Array.isArray(data.alerts) ? data.alerts : []);
         setError(null);
 
-        if (data.latest) {
-          triggerAlertsIfNeeded(data.latest, targetNodeId);
+        if (data.nodeMeta?.lastSeen) {
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.nodeId === targetNodeId
+                ? {
+                    ...n,
+                    lastSeen: data.nodeMeta?.lastSeen ?? n.lastSeen,
+                  }
+                : n
+            )
+          );
+        }
+
+        const thresholdsForAlerts =
+          data.nodeMeta?.thresholds ?? DEFAULT_NODE_THRESHOLDS;
+        const offlineNow = isNodeOffline(
+          data.nodeMeta?.lastSeen ?? null,
+          currentNow
+        );
+
+        if (data.latest && !offlineNow) {
+          triggerAlertsIfNeeded(data.latest, targetNodeId, thresholdsForAlerts);
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -253,8 +311,13 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
       void fetchNodes(controller.signal);
     });
 
+    const clockId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5000);
+
     return () => {
       controller.abort();
+      window.clearInterval(clockId);
     };
   }, [fetchNodes]);
 
@@ -296,8 +359,8 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
       setNotificationPermission(Notification.permission);
     }
 
-    if (latest) {
-      triggerAlertsIfNeeded(latest, selectedNodeId);
+    if (latest && !offline) {
+      triggerAlertsIfNeeded(latest, selectedNodeId, activeThresholds);
     }
   };
 
@@ -325,6 +388,22 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     setSelectedNodeId(newNode.nodeId);
   };
 
+  const handleNodeUpdated = (updatedNode: KitchenNode) => {
+    setNodes((prev) =>
+      prev.map((n) => (n._id === updatedNode._id ? updatedNode : n))
+    );
+    setNodeMeta((prev) =>
+      prev
+        ? {
+            ...prev,
+            name: updatedNode.name,
+            location: updatedNode.location,
+            thresholds: updatedNode.thresholds,
+          }
+        : prev
+    );
+  };
+
   const handleDeleteNode = async (node: KitchenNode) => {
     const res = await fetch(`/api/nodes/${encodeURIComponent(node._id)}`, {
       method: "DELETE",
@@ -344,9 +423,10 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   };
 
   const activeReading = latest ?? EMPTY_BASELINE_READING;
-  const evaluation = evaluateSensorStatus(activeReading);
+  const evaluation = evaluateSensorStatus(activeReading, activeThresholds);
   const activeNodeName =
-    nodes.find((n) => n.nodeId === selectedNodeId)?.name ??
+    activeNode?.name ??
+    nodeMeta?.name ??
     (selectedNodeId === DEFAULT_NODE_ID ? "Main Kitchen" : selectedNodeId);
 
   const formattedTimestamp = latest?.timestamp
@@ -366,6 +446,8 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           activeNodeName={activeNodeName}
           evaluation={evaluation}
           hasLiveData={latest !== null}
+          isOffline={offline}
+          lastSeen={effectiveLastSeen}
           isLoading={isLoading}
           error={error}
           lastUpdated={formattedTimestamp}
@@ -383,18 +465,29 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           selectedNodeId={selectedNodeId}
           onSelectNode={setSelectedNodeId}
           onOpenAddModal={() => setIsAddModalOpen(true)}
+          onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
           onDeleteNode={handleDeleteNode}
         />
 
-        <SensorCards reading={activeReading} evaluation={evaluation} />
+        <SensorCards
+          reading={activeReading}
+          evaluation={evaluation}
+          thresholds={activeThresholds}
+          isOffline={offline}
+        />
 
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <SensorChart readings={readings} isLoading={isLoading} />
+          <SensorChart
+            readings={readings}
+            isLoading={isLoading}
+            thresholds={activeThresholds}
+          />
           <AlertHistoryTable alerts={alerts} isLoading={isLoading} />
         </section>
 
         <DeveloperTestPanel
           selectedNodeId={selectedNodeId}
+          activeNode={activeNode}
           onSimulated={() => fetchTelemetry(selectedNodeId)}
         />
       </div>
@@ -405,6 +498,14 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           suggestedNodeId={suggestedNodeId}
           onClose={() => setIsAddModalOpen(false)}
           onNodeCreated={handleNodeCreated}
+        />
+      )}
+
+      {isSettingsModalOpen && activeNode && (
+        <NodeSettingsModal
+          node={activeNode}
+          onClose={() => setIsSettingsModalOpen(false)}
+          onNodeUpdated={handleNodeUpdated}
         />
       )}
     </main>

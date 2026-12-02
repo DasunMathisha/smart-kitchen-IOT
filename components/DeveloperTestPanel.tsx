@@ -113,13 +113,17 @@ function getPresetIcon(id: string) {
   }
 }
 
+import type { KitchenNode } from "@/lib/thresholds";
+
 interface DeveloperTestPanelProps {
   selectedNodeId: string;
+  activeNode: KitchenNode | null;
   onSimulated: () => Promise<void> | void;
 }
 
 export function DeveloperTestPanel({
   selectedNodeId,
+  activeNode,
   onSimulated,
 }: DeveloperTestPanelProps) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -130,6 +134,14 @@ export function DeveloperTestPanel({
   } | null>(null);
 
   const handleSimulate = async (preset: SimulationPreset) => {
+    if (!activeNode?.apiKey) {
+      setFeedback({
+        ok: false,
+        message: "Please register/select a kitchen node with an API key first.",
+      });
+      return;
+    }
+
     setPendingId(preset.id);
     setFeedback(null);
 
@@ -138,6 +150,7 @@ export function DeveloperTestPanel({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-api-key": activeNode.apiKey,
         },
         body: JSON.stringify({
           nodeId: selectedNodeId,

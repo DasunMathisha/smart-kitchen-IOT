@@ -1,11 +1,11 @@
 export interface SensorReading {
   _id?: string;
   nodeId?: string;
-  gasValue: number; // 0 - 4095 ADC, danger if > 2000
-  temperature: number; // °C, danger if > 38
+  gasValue: number; // 0 - 4095 ADC
+  temperature: number; // °C
   humidity: number; // %
   isWet: boolean; // true = water leak / wet floor
-  dustbinPct: number; // 0 - 100%, danger if >= 85
+  dustbinPct: number; // 0 - 100%
   createdAt?: string;
   timestamp?: string;
 }
@@ -20,14 +20,29 @@ export interface AlertLogItem {
   timestamp: string;
 }
 
+export interface NodeThresholds {
+  gasLimit: number;
+  tempLimit: number;
+  dustbinLimit: number;
+}
+
 export interface KitchenNode {
   _id: string;
   nodeId: string;
   name: string;
   location: string;
+  apiKey: string;
+  thresholds: NodeThresholds;
+  lastSeen: string | null;
   ownerId: string;
   createdAt: string;
 }
+
+export const DEFAULT_NODE_THRESHOLDS: NodeThresholds = {
+  gasLimit: 2000,
+  tempLimit: 38,
+  dustbinLimit: 85,
+};
 
 export const SENSOR_THRESHOLDS = {
   GAS_MAX: 4095,
@@ -56,11 +71,19 @@ export interface SensorEvaluation {
   activeHazards: HazardItem[];
 }
 
-export function evaluateSensorStatus(reading: SensorReading): SensorEvaluation {
-  const isGasDanger = reading.gasValue > SENSOR_THRESHOLDS.GAS_DANGER;
-  const isTempDanger = reading.temperature > SENSOR_THRESHOLDS.TEMP_DANGER;
+export function evaluateSensorStatus(
+  reading: SensorReading,
+  thresholds: NodeThresholds = DEFAULT_NODE_THRESHOLDS
+): SensorEvaluation {
+  const gasLimit = thresholds.gasLimit ?? SENSOR_THRESHOLDS.GAS_DANGER;
+  const tempLimit = thresholds.tempLimit ?? SENSOR_THRESHOLDS.TEMP_DANGER;
+  const dustbinLimit =
+    thresholds.dustbinLimit ?? SENSOR_THRESHOLDS.DUSTBIN_DANGER;
+
+  const isGasDanger = reading.gasValue > gasLimit;
+  const isTempDanger = reading.temperature > tempLimit;
   const isWetDanger = reading.isWet === true;
-  const isDustbinDanger = reading.dustbinPct >= SENSOR_THRESHOLDS.DUSTBIN_DANGER;
+  const isDustbinDanger = reading.dustbinPct >= dustbinLimit;
 
   const activeHazards: HazardItem[] = [];
 
@@ -70,7 +93,7 @@ export function evaluateSensorStatus(reading: SensorReading): SensorEvaluation {
       label: "Gas & Smoke Leak",
       headline: "Gas Leak",
       instruction: "Turn off gas valve & ventilate immediately.",
-      detail: `${reading.gasValue} ADC (> ${SENSOR_THRESHOLDS.GAS_DANGER})`,
+      detail: `${reading.gasValue} ADC (> ${gasLimit})`,
     });
   }
   if (isTempDanger) {
@@ -79,7 +102,7 @@ export function evaluateSensorStatus(reading: SensorReading): SensorEvaluation {
       label: "High Kitchen Heat",
       headline: "Extreme Heat",
       instruction: "Check exhaust hood, ovens & cooling ventilation.",
-      detail: `${reading.temperature.toFixed(1)}°C (> ${SENSOR_THRESHOLDS.TEMP_DANGER}°C)`,
+      detail: `${reading.temperature.toFixed(1)}°C (> ${tempLimit}°C)`,
     });
   }
   if (isWetDanger) {
@@ -97,7 +120,7 @@ export function evaluateSensorStatus(reading: SensorReading): SensorEvaluation {
       label: "Dustbin Full",
       headline: "Full Dustbin",
       instruction: "Empty and replace the kitchen waste bin liner.",
-      detail: `${reading.dustbinPct}% (>= ${SENSOR_THRESHOLDS.DUSTBIN_DANGER}%)`,
+      detail: `${reading.dustbinPct}% (>= ${dustbinLimit}%)`,
     });
   }
 
@@ -111,20 +134,14 @@ export function evaluateSensorStatus(reading: SensorReading): SensorEvaluation {
   };
 }
 
-export const MOCK_SAFE_READING: SensorReading = {
-  gasValue: 415,
-  temperature: 27.6,
-  humidity: 54,
-  isWet: false,
-  dustbinPct: 42,
-  createdAt: "2026-12-01T11:25:00+05:30",
-};
+export const OFFLINE_THRESHOLD_MS = 30_000;
 
-export const MOCK_DANGER_READING: SensorReading = {
-  gasValue: 2680,
-  temperature: 41.8,
-  humidity: 68,
-  isWet: true,
-  dustbinPct: 91,
-  createdAt: "2026-12-01T11:25:00+05:30",
-};
+export function isNodeOffline(
+  lastSeen: string | null | undefined,
+  nowMs: number
+): boolean {
+  if (!lastSeen) return true;
+  const ts = new Date(lastSeen).getTime();
+  if (Number.isNaN(ts)) return true;
+  return nowMs - ts > OFFLINE_THRESHOLD_MS;
+}

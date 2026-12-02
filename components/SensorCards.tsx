@@ -11,7 +11,9 @@ import {
   Wind,
 } from "lucide-react";
 import {
+  DEFAULT_NODE_THRESHOLDS,
   SENSOR_THRESHOLDS,
+  type NodeThresholds,
   type SensorEvaluation,
   type SensorReading,
 } from "@/lib/thresholds";
@@ -19,11 +21,20 @@ import {
 interface SensorCardsProps {
   reading: SensorReading;
   evaluation: SensorEvaluation;
+  thresholds?: NodeThresholds;
+  isOffline?: boolean;
 }
 
-type CardBadgeLevel = "normal" | "warning" | "danger";
+type CardBadgeLevel = "normal" | "warning" | "danger" | "offline";
 
 function StatusBadge({ level }: { level: CardBadgeLevel }) {
+  if (level === "offline") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
+        Stale
+      </span>
+    );
+  }
   if (level === "danger") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/50 bg-rose-500/20 px-2.5 py-0.5 text-xs font-semibold text-rose-200 animate-pulse">
@@ -46,78 +57,99 @@ function StatusBadge({ level }: { level: CardBadgeLevel }) {
   );
 }
 
-export function SensorCards({ reading, evaluation }: SensorCardsProps) {
+export function SensorCards({
+  reading,
+  evaluation,
+  thresholds = DEFAULT_NODE_THRESHOLDS,
+  isOffline = false,
+}: SensorCardsProps) {
+  const gasWarning = Math.round(thresholds.gasLimit * 0.75);
+  const tempWarning = thresholds.tempLimit - 4;
+  const dustbinWarning = Math.max(50, thresholds.dustbinLimit - 15);
+
   // 1. Air Quality (Gas & Smoke)
-  const gasLevel: CardBadgeLevel = evaluation.isGasDanger
+  const gasLevel: CardBadgeLevel = isOffline
+    ? "offline"
+    : evaluation.isGasDanger
     ? "danger"
-    : reading.gasValue >= SENSOR_THRESHOLDS.GAS_WARNING
+    : reading.gasValue >= gasWarning
     ? "warning"
     : "normal";
 
-  const gasHeadline =
-    gasLevel === "danger"
-      ? "Gas Leak Detected!"
-      : gasLevel === "warning"
-      ? "Smoke / Fumes Rising"
-      : "Air is Clean";
+  const gasHeadline = evaluation.isGasDanger
+    ? "Gas Leak Detected!"
+    : reading.gasValue >= gasWarning
+    ? "Smoke / Fumes Rising"
+    : "Air is Clean";
 
   const gasPct = Math.min(
     100,
     Math.max(0, Math.round((reading.gasValue / SENSOR_THRESHOLDS.GAS_MAX) * 100))
   );
-  const gasBarColor =
-    gasLevel === "danger"
-      ? "bg-rose-500"
-      : gasLevel === "warning"
-      ? "bg-amber-400"
-      : "bg-emerald-500";
+  const gasBarColor = isOffline
+    ? "bg-slate-600"
+    : gasLevel === "danger"
+    ? "bg-rose-500"
+    : gasLevel === "warning"
+    ? "bg-amber-400"
+    : "bg-emerald-500";
 
   // 2. Room Temperature & Humidity
-  const tempLevel: CardBadgeLevel = evaluation.isTempDanger
+  const tempLevel: CardBadgeLevel = isOffline
+    ? "offline"
+    : evaluation.isTempDanger
     ? "danger"
-    : reading.temperature >= SENSOR_THRESHOLDS.TEMP_WARNING
+    : reading.temperature >= tempWarning
     ? "warning"
     : "normal";
 
   const tempFormatted = `${Math.round(reading.temperature)}°C`;
-  const tempHeadline =
-    tempLevel === "danger"
-      ? `Room Temp: ${tempFormatted} — Too Hot!`
-      : tempLevel === "warning"
-      ? `Room Temp: ${tempFormatted} — Warm`
-      : `Room Temp: ${tempFormatted} — Comfortable`;
+  const tempHeadline = evaluation.isTempDanger
+    ? `Room Temp: ${tempFormatted} — Too Hot!`
+    : reading.temperature >= tempWarning
+    ? `Room Temp: ${tempFormatted} — Warm`
+    : `Room Temp: ${tempFormatted} — Comfortable`;
 
   // 3. Floor Safety
-  const floorLevel: CardBadgeLevel = evaluation.isWetDanger
+  const floorLevel: CardBadgeLevel = isOffline
+    ? "offline"
+    : evaluation.isWetDanger
     ? "danger"
     : "normal";
 
   // 4. Smart Dustbin
-  const dustbinClamped = Math.min(100, Math.max(0, Math.round(reading.dustbinPct)));
-  const dustbinLevel: CardBadgeLevel = evaluation.isDustbinDanger
+  const dustbinClamped = Math.min(
+    100,
+    Math.max(0, Math.round(reading.dustbinPct))
+  );
+  const dustbinLevel: CardBadgeLevel = isOffline
+    ? "offline"
+    : evaluation.isDustbinDanger
     ? "danger"
-    : dustbinClamped >= SENSOR_THRESHOLDS.DUSTBIN_WARNING
+    : dustbinClamped >= dustbinWarning
     ? "warning"
     : "normal";
 
-  const dustbinHeadline =
-    dustbinLevel === "danger"
-      ? `Dustbin ${dustbinClamped}% Full — Empty Now`
-      : dustbinLevel === "warning"
-      ? `Dustbin ${dustbinClamped}% Full — Almost Full`
-      : `Dustbin ${dustbinClamped}% Full`;
+  const dustbinHeadline = evaluation.isDustbinDanger
+    ? `Dustbin ${dustbinClamped}% Full — Empty Now`
+    : dustbinClamped >= dustbinWarning
+    ? `Dustbin ${dustbinClamped}% Full — Almost Full`
+    : `Dustbin ${dustbinClamped}% Full`;
 
-  const dustbinBarColor =
-    dustbinLevel === "danger"
-      ? "bg-rose-500"
-      : dustbinLevel === "warning"
-      ? "bg-amber-400"
-      : "bg-emerald-500";
+  const dustbinBarColor = isOffline
+    ? "bg-slate-600"
+    : dustbinLevel === "danger"
+    ? "bg-rose-500"
+    : dustbinLevel === "warning"
+    ? "bg-amber-400"
+    : "bg-emerald-500";
+
+  const offlineDimClass = isOffline ? "opacity-50 grayscale-[40%]" : "";
 
   return (
     <section
       aria-label="Kitchen Safety Checks"
-      className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+      className={`grid grid-cols-1 gap-5 transition-opacity duration-300 sm:grid-cols-2 xl:grid-cols-4 ${offlineDimClass}`}
     >
       {/* Card 1: Air Quality */}
       <article
@@ -141,7 +173,7 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
                     : "border-slate-700 bg-slate-800/80 text-emerald-400"
                 }`}
               >
-                {gasLevel === "danger" ? (
+                {evaluation.isGasDanger ? (
                   <Flame className="h-5 w-5" />
                 ) : (
                   <Wind className="h-5 w-5" />
@@ -176,7 +208,7 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
           </div>
           <p className="text-[11px] text-slate-500">
             Sensor reading: <span className="font-mono">{reading.gasValue}</span>{" "}
-            / {SENSOR_THRESHOLDS.GAS_MAX}
+            / {SENSOR_THRESHOLDS.GAS_MAX} (alert &gt; {thresholds.gasLimit})
           </p>
         </div>
       </article>
@@ -231,8 +263,9 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
         </div>
 
         <p className="mt-5 text-[11px] text-slate-500">
-          Exact temp: <span className="font-mono">{reading.temperature.toFixed(1)}°C</span>{" "}
-          (alert above {SENSOR_THRESHOLDS.TEMP_DANGER}°C)
+          Exact temp:{" "}
+          <span className="font-mono">{reading.temperature.toFixed(1)}°C</span>{" "}
+          (alert above {thresholds.tempLimit}°C)
         </p>
       </article>
 
@@ -254,8 +287,8 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
                     : "border-slate-700 bg-slate-800/80 text-cyan-400"
                 }`}
               >
-                {floorLevel === "danger" ? (
-                  <Waves className="h-5 w-5 animate-bounce" />
+                {evaluation.isWetDanger ? (
+                  <Waves className="h-5 w-5" />
                 ) : (
                   <CheckCircle2 className="h-5 w-5 text-emerald-400" />
                 )}
@@ -272,7 +305,7 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
               floorLevel === "danger" ? "text-rose-200" : "text-white"
             }`}
           >
-            {floorLevel === "danger"
+            {evaluation.isWetDanger
               ? "Wet Floor / Water Leak!"
               : "Floor is Dry"}
           </h3>
@@ -282,7 +315,7 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
               floorLevel === "danger" ? "text-rose-200/80" : "text-slate-400"
             }`}
           >
-            {floorLevel === "danger"
+            {evaluation.isWetDanger
               ? "Slip hazard — inspect sinks & pipes"
               : "No spills or water leaks detected"}
           </p>
@@ -347,7 +380,7 @@ export function SensorCards({ reading, evaluation }: SensorCardsProps) {
           </div>
           <p className="text-[11px] text-slate-500">
             Fill level: <span className="font-mono">{reading.dustbinPct}%</span>{" "}
-            (alert at {SENSOR_THRESHOLDS.DUSTBIN_DANGER}%)
+            (alert at {thresholds.dustbinLimit}%)
           </p>
         </div>
       </article>

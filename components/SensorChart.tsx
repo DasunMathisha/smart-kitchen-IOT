@@ -12,11 +12,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { SENSOR_THRESHOLDS, type SensorReading } from "@/lib/thresholds";
+import {
+  DEFAULT_NODE_THRESHOLDS,
+  type NodeThresholds,
+  type SensorReading,
+} from "@/lib/thresholds";
 
 interface SensorChartProps {
   readings: SensorReading[];
   isLoading: boolean;
+  thresholds?: NodeThresholds;
 }
 
 interface ChartPoint {
@@ -37,7 +42,11 @@ function formatAxisTime(iso?: string): string {
   });
 }
 
-export function SensorChart({ readings, isLoading }: SensorChartProps) {
+export function SensorChart({
+  readings,
+  isLoading,
+  thresholds = DEFAULT_NODE_THRESHOLDS,
+}: SensorChartProps) {
   const chartData: ChartPoint[] = readings.map((r) => ({
     time: formatAxisTime(r.timestamp ?? r.createdAt),
     fullTime: formatAxisTime(r.timestamp ?? r.createdAt),
@@ -66,11 +75,11 @@ export function SensorChart({ readings, isLoading }: SensorChartProps) {
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 rounded-md border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 font-medium text-orange-300">
             <span className="h-2 w-2 rounded-full bg-orange-400" />
-            Temp Limit: {SENSOR_THRESHOLDS.TEMP_DANGER}°C
+            Temp Limit: {thresholds.tempLimit}°C
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-medium text-amber-300">
             <span className="h-2 w-2 rounded-full bg-amber-400" />
-            Gas Limit: {SENSOR_THRESHOLDS.GAS_DANGER}
+            Gas Limit: {thresholds.gasLimit}
           </span>
         </div>
       </div>
@@ -147,14 +156,14 @@ export function SensorChart({ readings, isLoading }: SensorChartProps) {
               />
               <ReferenceLine
                 yAxisId="temp"
-                y={SENSOR_THRESHOLDS.TEMP_DANGER}
+                y={thresholds.tempLimit}
                 stroke="#f43f5e"
                 strokeDasharray="4 4"
                 strokeOpacity={0.65}
               />
               <ReferenceLine
                 yAxisId="gas"
-                y={SENSOR_THRESHOLDS.GAS_DANGER}
+                y={thresholds.gasLimit}
                 stroke="#f59e0b"
                 strokeDasharray="4 4"
                 strokeOpacity={0.55}
