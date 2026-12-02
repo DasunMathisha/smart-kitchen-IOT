@@ -1,16 +1,27 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
+import { sendDangerAlertEmail } from "@/lib/email";
 import { connectToDatabase } from "@/lib/mongodb";
 import {
   DEFAULT_NODE_THRESHOLDS,
   type NodeThresholds,
 } from "@/lib/thresholds";
+import { AlertLogModel } from "@/models/AlertLog";
 import { NodeModel } from "@/models/Node";
 import { SensorReadingModel } from "@/models/SensorReading";
-import { AlertLogModel } from "@/models/AlertLog";
+import { UserModel } from "@/models/User";
 
 const DEFAULT_NODE_ID = "KITCHEN-01";
 const NODE_ID_REGEX = /^[A-Z0-9][A-Z0-9_-]{1,31}$/;
+const EMAIL_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes per sensor per node
+
+declare global {
+  var emailAlertCooldowns: Map<string, number> | undefined;
+}
+
+const emailCooldownMap: Map<string, number> =
+  globalThis.emailAlertCooldowns ?? new Map<string, number>();
+globalThis.emailAlertCooldowns = emailCooldownMap;
 
 interface IncomingSensorPayload {
   nodeId: string;
@@ -19,6 +30,20 @@ interface IncomingSensorPayload {
   humidity: number;
   isWet: boolean;
   dustbinPct: number;
+}
+
+interface PendingAlertWithMeta {
+  sensorKey: "gas" | "temperature" | "water" | "dustbin";
+  currentReading: string;
+  recommendedAction: string;
+  doc: {
+    nodeId: string;
+    sensorName: string;
+    value: number | boolean;
+    message: string;
+    severity: "warning" | "danger" | "critical";
+    timestamp: Date;
+  };
 }
 
 function isFiniteNumber(val: unknown): val is number {
@@ -107,71 +132,144 @@ function buildAlertsForReading(
   data: IncomingSensorPayload,
   thresholds: NodeThresholds,
   timestamp: Date
-): Array<{
-  nodeId: string;
-  sensorName: string;
-  value: number | boolean;
-  message: string;
-  severity: "warning" | "danger" | "critical";
-  timestamp: Date;
-}> {
-  const alerts: Array<{
-    nodeId: string;
-    sensorName: string;
-    value: number | boolean;
-    message: string;
-    severity: "warning" | "danger" | "critical";
-    timestamp: Date;
-  }> = [];
+): PendingAlertWithMeta[] {
+  const alerts: PendingAlertWithMeta[] = [];
 
   if (data.gasValue > thresholds.gasLimit) {
     alerts.push({
-      nodeId: data.nodeId,
-      sensorName: "Gas & Smoke",
-      value: data.gasValue,
-      message: `[${data.nodeId}] Gas/smoke level reached ${data.gasValue} ADC (limit: > ${thresholds.gasLimit})`,
-      severity:
-        data.gasValue > Math.min(4095, thresholds.gasLimit + 1000)
-          ? "critical"
-          : "danger",
-      timestamp,
+      sensorKey: "gas",
+      currentReading: `${data.gasValue} ADC (limit > ${thresholds.gasLimit})`,
+      recommendedAction: "Turn off gas valve & ventilate the kitchen immediately.",
+      doc: {
+        nodeId: data.nodeId,
+        sensorName: "Gas & Smoke",
+        value: data.gasValue,
+        message: `[${data.nodeId}] Gas/smoke level reached ${data.gasValue} ADC (limit: > ${thresholds.gasLimit})`,
+        severity:
+          data.gasValue > Math.min(4095, thresholds.gasLimit + 1000)
+            ? "critical"
+            : "danger",
+        timestamp,
+      },
     });
   }
 
   if (data.temperature > thresholds.tempLimit) {
     alerts.push({
-      nodeId: data.nodeId,
-      sensorName: "Temperature",
-      value: data.temperature,
-      message: `[${data.nodeId}] Kitchen temperature reached ${data.temperature.toFixed(1)}°C (limit: > ${thresholds.tempLimit}°C)`,
-      severity: data.temperature > thresholds.tempLimit + 7 ? "critical" : "danger",
-      timestamp,
+      sensorKey: "temperature",
+      currentReading: `${data.temperature.toFixed(1)}°C (limit > ${thresholds.tempLimit}°C)`,
+      recommendedAction: "Check exhaust hood, ovens & cooling ventilation immediately.",
+      doc: {
+        nodeId: data.nodeId,
+        sensorName: "Temperature",
+        value: data.temperature,
+        message: `[${data.nodeId}] Kitchen temperature reached ${data.temperature.toFixed(1)}°C (limit: > ${thresholds.tempLimit}°C)`,
+        severity:
+          data.temperature > thresholds.tempLimit + 7 ? "critical" : "danger",
+        timestamp,
+      },
     });
   }
 
   if (data.isWet === true) {
     alerts.push({
-      nodeId: data.nodeId,
-      sensorName: "Floor Moisture",
-      value: true,
-      message: `[${data.nodeId}] Water leak / wet floor hazard detected`,
-      severity: "danger",
-      timestamp,
+      sensorKey: "water",
+      currentReading: "Wet Floor / Water Leak Detected",
+      recommendedAction: "Place a wet floor sign & shut off nearby water supply.",
+      doc: {
+        nodeId: data.nodeId,
+        sensorName: "Floor Moisture",
+        value: true,
+        message: `[${data.nodeId}] Water leak / wet floor hazard detected`,
+        severity: "danger",
+        timestamp,
+      },
     });
   }
 
   if (data.dustbinPct >= thresholds.dustbinLimit) {
     alerts.push({
-      nodeId: data.nodeId,
-      sensorName: "Smart Dustbin",
-      value: data.dustbinPct,
-      message: `[${data.nodeId}] Smart dustbin capacity reached ${data.dustbinPct}% (limit: >= ${thresholds.dustbinLimit}%)`,
-      severity: data.dustbinPct >= 95 ? "critical" : "danger",
-      timestamp,
+      sensorKey: "dustbin",
+      currentReading: `${data.dustbinPct}% full (limit >= ${thresholds.dustbinLimit}%)`,
+      recommendedAction: "Empty and replace the kitchen waste bin liner.",
+      doc: {
+        nodeId: data.nodeId,
+        sensorName: "Smart Dustbin",
+        value: data.dustbinPct,
+        message: `[${data.nodeId}] Smart dustbin capacity reached ${data.dustbinPct}% (limit: >= ${thresholds.dustbinLimit}%)`,
+        severity: data.dustbinPct >= 95 ? "critical" : "danger",
+        timestamp,
+      },
     });
   }
 
   return alerts;
+}
+
+async function dispatchDangerEmails(
+  alerts: PendingAlertWithMeta[],
+  node: { nodeId: string; name: string; ownerId: unknown },
+  now: Date
+): Promise<number> {
+  if (alerts.length === 0) return 0;
+
+  let toEmail = process.env.ALERT_TO_EMAIL?.trim() || "";
+  if (!toEmail && node.ownerId) {
+    const owner = await UserModel.findById(node.ownerId)
+      .select("email")
+      .lean();
+    toEmail = owner?.email ?? "";
+  }
+
+  if (!toEmail) {
+    return 0;
+  }
+
+  const nowMs = now.getTime();
+  const emailsToSend: PendingAlertWithMeta[] = [];
+
+  for (const alert of alerts) {
+    const cooldownKey = `${node.nodeId}:${alert.sensorKey}`;
+    const lastSentAt = emailCooldownMap.get(cooldownKey) ?? 0;
+
+    if (nowMs - lastSentAt < EMAIL_COOLDOWN_MS) {
+      continue;
+    }
+
+    emailCooldownMap.set(cooldownKey, nowMs);
+    emailsToSend.push(alert);
+  }
+
+  if (emailsToSend.length === 0) {
+    return 0;
+  }
+
+  const results = await Promise.allSettled(
+    emailsToSend.map((alert) =>
+      sendDangerAlertEmail({
+        to: toEmail,
+        nodeName: node.name,
+        nodeId: node.nodeId,
+        sensorType: alert.doc.sensorName,
+        currentReading: alert.currentReading,
+        recommendedAction: alert.recommendedAction,
+        timestamp: now,
+      })
+    )
+  );
+
+  let sentCount = 0;
+  results.forEach((result, idx) => {
+    if (result.status === "fulfilled") {
+      sentCount += 1;
+    } else {
+      const failedKey = `${node.nodeId}:${emailsToSend[idx].sensorKey}`;
+      emailCooldownMap.delete(failedKey);
+      console.error("Danger alert email failed:", result.reason);
+    }
+  });
+
+  return sentCount;
 }
 
 function buildNodeFilter(rawNodeId: string | null): Record<string, unknown> {
@@ -259,7 +357,7 @@ export async function POST(request: NextRequest) {
 
     const [alertsCreated] = await Promise.all([
       pendingAlerts.length > 0
-        ? AlertLogModel.insertMany(pendingAlerts)
+        ? AlertLogModel.insertMany(pendingAlerts.map((a) => a.doc))
         : Promise.resolve([]),
       NodeModel.updateOne(
         { _id: node._id },
@@ -267,11 +365,17 @@ export async function POST(request: NextRequest) {
       ),
     ]);
 
+    const emailsSent =
+      pendingAlerts.length > 0
+        ? await dispatchDangerEmails(pendingAlerts, node, now)
+        : 0;
+
     return NextResponse.json(
       {
         reading,
         dangerDetected: alertsCreated.length > 0,
         alertsCreated,
+        emailsSent,
         lastSeen: now.toISOString(),
       },
       { status: 201 }

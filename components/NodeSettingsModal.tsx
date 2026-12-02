@@ -10,6 +10,7 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Mail,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -43,6 +44,11 @@ export function NodeSettingsModal({
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
+  const [testEmailStatus, setTestEmailStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   const handleCopyKey = async () => {
     try {
@@ -63,6 +69,44 @@ export function NodeSettingsModal({
       setTimeout(() => setCopiedSnippet(false), 2000);
     } catch {
       // Clipboard unavailable
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    setIsSendingTestEmail(true);
+    setTestEmailStatus(null);
+
+    try {
+      const res = await fetch("/api/test-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nodeId: node.nodeId }),
+      });
+
+      const data = (await res.json()) as {
+        message?: string;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setTestEmailStatus({
+          ok: false,
+          message: data.error ?? "Failed to send test email.",
+        });
+        return;
+      }
+
+      setTestEmailStatus({
+        ok: true,
+        message: data.message ?? "Test alert email sent!",
+      });
+    } catch {
+      setTestEmailStatus({
+        ok: false,
+        message: "Network error while sending test email.",
+      });
+    } finally {
+      setIsSendingTestEmail(false);
     }
   };
 
@@ -310,28 +354,67 @@ export function NodeSettingsModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 border-t border-slate-800 pt-4">
+            {testEmailStatus && (
+              <div
+                role="status"
+                className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  testEmailStatus.ok
+                    ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-200"
+                    : "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                }`}
+              >
+                {testEmailStatus.ok ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                )}
+                <span>{testEmailStatus.message}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 pt-4">
               <button
                 type="button"
-                onClick={onClose}
-                className="cursor-pointer rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-300 transition hover:text-white"
+                disabled={isSendingTestEmail}
+                onClick={() => void handleSendTestEmail()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Close
-              </button>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSaving ? (
+                {isSendingTestEmail ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
+                    Sending Test Email...
                   </>
                 ) : (
-                  "Save Thresholds"
+                  <>
+                    <Mail className="h-3.5 w-3.5 text-amber-300" />
+                    Send Test Email
+                  </>
                 )}
               </button>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="cursor-pointer rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-300 transition hover:text-white"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save Thresholds"
+                  )}
+                </button>
+              </div>
             </div>
           </form>
         </div>
