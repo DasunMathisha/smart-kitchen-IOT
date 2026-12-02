@@ -372,6 +372,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
+        success: true,
+        thresholds,
         reading,
         dangerDetected: alertsCreated.length > 0,
         alertsCreated,

@@ -14,6 +14,7 @@ import type { KitchenNode } from "@/lib/thresholds";
 
 interface NodeManagerBarProps {
   nodes: KitchenNode[];
+  nodesLoaded: boolean;
   selectedNodeId: string;
   onSelectNode: (nodeId: string) => void;
   onOpenAddModal: () => void;
@@ -23,6 +24,7 @@ interface NodeManagerBarProps {
 
 export function NodeManagerBar({
   nodes,
+  nodesLoaded,
   selectedNodeId,
   onSelectNode,
   onOpenAddModal,
@@ -33,13 +35,14 @@ export function NodeManagerBar({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const hasDefaultInList = nodes.some((n) => n.nodeId === "KITCHEN-01");
-  const activeNode = nodes.find((n) => n.nodeId === selectedNodeId) ?? null;
+  const activeNode =
+    nodes.find((n) => n.nodeId === selectedNodeId) ?? nodes[0] ?? null;
 
   const handleCopyActiveConfig = async () => {
+    if (!activeNode?.apiKey) return;
     try {
       await navigator.clipboard.writeText(
-        buildEsp32ConfigSnippet(selectedNodeId, activeNode?.apiKey)
+        buildEsp32ConfigSnippet(activeNode.nodeId, activeNode.apiKey)
       );
       setCopiedConfig(true);
       setTimeout(() => setCopiedConfig(false), 2000);
@@ -70,25 +73,14 @@ export function NodeManagerBar({
     >
       {/* Simple Node Tabs */}
       <div className="flex flex-wrap items-center gap-2">
-        {!hasDefaultInList && (
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmDeleteId(null);
-              onSelectNode("KITCHEN-01");
-            }}
-            className={`cursor-pointer rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
-              selectedNodeId === "KITCHEN-01"
-                ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-100"
-                : "border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-            }`}
-          >
-            Main Kitchen
-          </button>
+        {!nodesLoaded && nodes.length === 0 && (
+          <span className="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-1.5 text-xs text-slate-400">
+            Loading kitchens...
+          </span>
         )}
 
         {nodes.map((node) => {
-          const isSelected = selectedNodeId === node.nodeId;
+          const isSelected = activeNode?.nodeId === node.nodeId;
           const isConfirming = confirmDeleteId === node._id;
           const isDeleting = deletingId === node._id;
 
@@ -158,22 +150,31 @@ export function NodeManagerBar({
           </span>
         )}
 
-        {activeNode && (
-          <button
-            type="button"
-            onClick={onOpenSettingsModal}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-500/50 hover:text-white"
-          >
-            <Settings className="h-3.5 w-3.5 text-sky-400" />
-            Settings
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={!activeNode}
+          onClick={onOpenSettingsModal}
+          title={
+            activeNode
+              ? `Edit thresholds & API key for ${activeNode.name}`
+              : "Loading node settings..."
+          }
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Settings className="h-3.5 w-3.5 text-sky-300" />
+          Settings
+        </button>
 
         <button
           type="button"
+          disabled={!activeNode?.apiKey}
           onClick={() => void handleCopyActiveConfig()}
-          title={`Copy ESP32 config for ${selectedNodeId}`}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+          title={
+            activeNode?.apiKey
+              ? `Copy ESP32 config with API key for ${activeNode.nodeId}`
+              : "Loading node API key..."
+          }
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {copiedConfig ? (
             <>

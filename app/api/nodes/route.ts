@@ -7,6 +7,17 @@ import { NodeModel } from "@/models/Node";
 
 const NODE_ID_REGEX = /^[A-Z0-9][A-Z0-9_-]{1,31}$/;
 
+async function findNextAvailableDefaultNodeId(): Promise<string> {
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `KITCHEN-${String(i).padStart(2, "0")}`;
+    const taken = await NodeModel.exists({ nodeId: candidate });
+    if (!taken) {
+      return candidate;
+    }
+  }
+  return `KITCHEN-${Date.now().toString().slice(-4)}`;
+}
+
 export async function GET() {
   await connection();
 
@@ -17,43 +28,62 @@ export async function GET() {
 
   try {
     await connectToDatabase();
-    let nodes = await NodeModel.find({ ownerId: user.id }).sort({ createdAt: 1 });
 
-    // Auto-provision default KITCHEN-01 for a fresh account if unclaimed
-    if (nodes.length === 0) {
-      const kitchen01Taken = await NodeModel.exists({ nodeId: "KITCHEN-01" });
-      if (!kitchen01Taken) {
-        const defaultNode = await NodeModel.create({
-          nodeId: "KITCHEN-01",
-          name: "Main Kitchen",
-          location: "Primary Cooking Line",
-          apiKey: crypto.randomBytes(16).toString("hex"),
-          thresholds: { ...DEFAULT_NODE_THRESHOLDS },
-          lastSeen: null,
-          ownerId: user.id,
-        });
-        nodes = [defaultNode];
-      }
+    // Use .lean() so Mongoose schema defaults don't mask missing DB fields
+    let rawNodes = await NodeModel.find({ ownerId: user.id })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    // Auto-provision a default Main Kitchen node for accounts with zero nodes
+    if (rawNodes.length === 0) {
+      const defaultNodeId = await findNextAvailableDefaultNodeId();
+      const created = await NodeModel.create({
+        nodeId: defaultNodeId,
+        name: "Main Kitchen",
+        location: "Primary Cooking Line",
+        apiKey: crypto.randomBytes(16).toString("hex"),
+        thresholds: { ...DEFAULT_NODE_THRESHOLDS },
+        lastSeen: null,
+        ownerId: user.id,
+      });
+      rawNodes = [created.toObject()];
     }
 
-    // Backfill apiKey/thresholds on legacy Phase 6 nodes if missing
-    for (const node of nodes) {
-      let dirty = false;
-      if (!node.apiKey) {
-        node.apiKey = crypto.randomBytes(16).toString("hex");
-        dirty = true;
-      }
-      if (!node.thresholds) {
-        node.thresholds = { ...DEFAULT_NODE_THRESHOLDS };
-        dirty = true;
-      }
-      if (dirty) {
-        await node.save();
-      }
-    }
+    // Persist apiKey / thresholds in MongoDB for any legacy documents missing them
+    const hydratedNodes = await Promise.all(
+      rawNodes.map(async (node) => {
+        const patch: Record<string, unknown> = {};
+        let resolvedApiKey = node.apiKey;
+        let resolvedThresholds = node.thresholds;
+
+        if (!resolvedApiKey) {
+          resolvedApiKey = crypto.randomBytes(16).toString("hex");
+          patch.apiKey = resolvedApiKey;
+        }
+        if (
+          !resolvedThresholds ||
+          typeof resolvedThresholds.gasLimit !== "number" ||
+          typeof resolvedThresholds.tempLimit !== "number" ||
+          typeof resolvedThresholds.dustbinLimit !== "number"
+        ) {
+          resolvedThresholds = { ...DEFAULT_NODE_THRESHOLDS };
+          patch.thresholds = resolvedThresholds;
+        }
+
+        if (Object.keys(patch).length > 0) {
+          await NodeModel.updateOne({ _id: node._id }, { $set: patch });
+        }
+
+        return {
+          ...node,
+          apiKey: resolvedApiKey,
+          thresholds: resolvedThresholds,
+        };
+      })
+    );
 
     return NextResponse.json(
-      { nodes: nodes.map((n) => n.toObject()) },
+      { nodes: hydratedNodes },
       {
         status: 200,
         headers: {

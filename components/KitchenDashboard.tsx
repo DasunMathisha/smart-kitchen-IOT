@@ -64,6 +64,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   const router = useRouter();
 
   const [nodes, setNodes] = useState<KitchenNode[]>([]);
+  const [nodesLoaded, setNodesLoaded] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string>(DEFAULT_NODE_ID);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] =
@@ -223,6 +224,8 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
       }
     } catch {
       // Ignore abort or transient node fetch errors
+    } finally {
+      setNodesLoaded(true);
     }
   }, []);
 
@@ -464,6 +467,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
 
         <NodeManagerBar
           nodes={nodes}
+          nodesLoaded={nodesLoaded}
           selectedNodeId={selectedNodeId}
           onSelectNode={setSelectedNodeId}
           onOpenAddModal={() => setIsAddModalOpen(true)}
