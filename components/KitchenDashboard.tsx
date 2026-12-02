@@ -428,6 +428,8 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     activeNode?.name ??
     nodeMeta?.name ??
     (selectedNodeId === DEFAULT_NODE_ID ? "Main Kitchen" : selectedNodeId);
+  const activeNodeLocation =
+    activeNode?.location ?? nodeMeta?.location ?? "Primary Cooking Line";
 
   const formattedTimestamp = latest?.timestamp
     ? new Date(latest.timestamp).toLocaleTimeString([], {
@@ -482,7 +484,13 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
             isLoading={isLoading}
             thresholds={activeThresholds}
           />
-          <AlertHistoryTable alerts={alerts} isLoading={isLoading} />
+          <AlertHistoryTable
+            alerts={alerts}
+            isLoading={isLoading}
+            nodeId={selectedNodeId}
+            nodeName={activeNodeName}
+            nodeLocation={activeNodeLocation}
+          />
         </section>
 
         <DeveloperTestPanel

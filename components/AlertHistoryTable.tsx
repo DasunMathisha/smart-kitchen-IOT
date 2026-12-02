@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   Clock,
+  FileDown,
   Flame,
   History,
   ShieldCheck,
@@ -10,11 +11,15 @@ import {
   Trash2,
   Waves,
 } from "lucide-react";
+import { downloadSafetyCompliancePdf } from "@/lib/safetyReport";
 import type { AlertLogItem } from "@/lib/thresholds";
 
 interface AlertHistoryTableProps {
   alerts: AlertLogItem[];
   isLoading: boolean;
+  nodeId: string;
+  nodeName: string;
+  nodeLocation: string;
 }
 
 function getSensorIcon(sensorName: string) {
@@ -76,7 +81,19 @@ function getSeverityBadge(severity: AlertLogItem["severity"]) {
 export function AlertHistoryTable({
   alerts,
   isLoading,
+  nodeId,
+  nodeName,
+  nodeLocation,
 }: AlertHistoryTableProps) {
+  const handleDownloadPdf = () => {
+    downloadSafetyCompliancePdf({
+      nodeId,
+      nodeName,
+      location: nodeLocation,
+      alerts,
+    });
+  };
+
   return (
     <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 p-5 lg:col-span-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
@@ -89,14 +106,20 @@ export function AlertHistoryTable({
               Alert History Log
             </h3>
             <p className="text-xs text-slate-400">
-              Last 20 MongoDB threshold violations
+              Last {alerts.length} safety event{alerts.length === 1 ? "" : "s"}
             </p>
           </div>
         </div>
 
-        <span className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-mono text-xs font-medium text-slate-300">
-          {alerts.length} {alerts.length === 1 ? "event" : "events"}
-        </span>
+        <button
+          type="button"
+          onClick={handleDownloadPdf}
+          disabled={isLoading}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <FileDown className="h-3.5 w-3.5 text-emerald-400" />
+          Download Safety Report (PDF)
+        </button>
       </div>
 
       <div className="mt-4 flex-1 overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
