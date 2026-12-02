@@ -25,9 +25,16 @@ interface SensorCardsProps {
   isOffline?: boolean;
 }
 
-type CardBadgeLevel = "normal" | "warning" | "danger" | "offline";
+type CardBadgeLevel = "normal" | "warning" | "danger" | "offline" | "disconnected";
 
 function StatusBadge({ level }: { level: CardBadgeLevel }) {
+  if (level === "disconnected") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
+        Disconnected
+      </span>
+    );
+  }
   if (level === "offline") {
     return (
       <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
@@ -95,7 +102,12 @@ export function SensorCards({
     : "bg-emerald-500";
 
   // 2. Room Temperature & Humidity
-  const tempLevel: CardBadgeLevel = isOffline
+  const isTempDisconnected =
+    reading.temperature === 0 && reading.humidity === 0;
+
+  const tempLevel: CardBadgeLevel = isTempDisconnected
+    ? "disconnected"
+    : isOffline
     ? "offline"
     : evaluation.isTempDanger
     ? "danger"
@@ -103,8 +115,10 @@ export function SensorCards({
     ? "warning"
     : "normal";
 
-  const tempFormatted = `${Math.round(reading.temperature)}°C`;
-  const tempHeadline = evaluation.isTempDanger
+  const tempFormatted = `${reading.temperature.toFixed(1)}°C`;
+  const tempHeadline = isTempDisconnected
+    ? "Sensor Not Connected"
+    : evaluation.isTempDanger
     ? `Room Temp: ${tempFormatted} — Too Hot!`
     : reading.temperature >= tempWarning
     ? `Room Temp: ${tempFormatted} — Warm`
@@ -228,7 +242,9 @@ export function SensorCards({
             <div className="flex items-center gap-2.5">
               <div
                 className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  tempLevel === "danger"
+                  tempLevel === "disconnected"
+                    ? "border-slate-700 bg-slate-800/80 text-slate-400"
+                    : tempLevel === "danger"
                     ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
                     : tempLevel === "warning"
                     ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
@@ -246,7 +262,9 @@ export function SensorCards({
 
           <h3
             className={`mt-5 text-xl font-bold leading-snug ${
-              tempLevel === "danger"
+              tempLevel === "disconnected"
+                ? "text-slate-300"
+                : tempLevel === "danger"
                 ? "text-rose-200"
                 : tempLevel === "warning"
                 ? "text-amber-200"
@@ -257,15 +275,32 @@ export function SensorCards({
           </h3>
 
           <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-300">
-            <Droplets className="h-4 w-4 text-sky-400" />
-            Humidity: <span className="font-semibold">{reading.humidity}%</span>
+            <Droplets
+              className={`h-4 w-4 ${
+                isTempDisconnected ? "text-slate-500" : "text-sky-400"
+              }`}
+            />
+            {isTempDisconnected ? (
+              <span className="text-slate-400">Waiting for DHT sensor data</span>
+            ) : (
+              <>
+                Humidity:{" "}
+                <span className="font-semibold">{reading.humidity}%</span>
+              </>
+            )}
           </p>
         </div>
 
         <p className="mt-5 text-[11px] text-slate-500">
-          Exact temp:{" "}
-          <span className="font-mono">{reading.temperature.toFixed(1)}°C</span>{" "}
-          (alert above {thresholds.tempLimit}°C)
+          {isTempDisconnected ? (
+            "No valid temperature or humidity readings received"
+          ) : (
+            <>
+              Exact temp:{" "}
+              <span className="font-mono">{tempFormatted}</span> (alert above{" "}
+              {thresholds.tempLimit}°C)
+            </>
+          )}
         </p>
       </article>
 

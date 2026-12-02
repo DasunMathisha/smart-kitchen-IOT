@@ -5,6 +5,7 @@ import {
   BellRing,
   ChefHat,
   LogOut,
+  Menu,
   Radio,
   ShieldAlert,
   ShieldCheck,
@@ -42,6 +43,8 @@ interface StatusBannerProps {
   user: DashboardUser;
   isLoggingOut: boolean;
   onLogout: () => void;
+  onOpenMobileMenu?: () => void;
+  showStatusBanner?: boolean;
 }
 
 function formatLastSeen(lastSeen: string | null): string {
@@ -71,6 +74,8 @@ export function StatusBanner({
   user,
   isLoggingOut,
   onLogout,
+  onOpenMobileMenu,
+  showStatusBanner = true,
 }: StatusBannerProps) {
   const { anyDanger, activeHazards } = evaluation;
   const alertsOn = soundEnabled || notificationPermission === "granted";
@@ -101,7 +106,17 @@ export function StatusBanner({
       {/* Top Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-emerald-400 shadow-lg shadow-black/30">
+          {onOpenMobileMenu && (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              aria-label="Open navigation menu"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition hover:border-slate-700 hover:text-white lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+          )}
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-emerald-400 shadow-lg shadow-black/30 lg:hidden">
             <ChefHat className="h-6 w-6" />
           </div>
           <div>
@@ -190,6 +205,7 @@ export function StatusBanner({
       </div>
 
       {/* Big Human-Friendly Status Banner */}
+      {showStatusBanner && (
       <div
         role="status"
         aria-live="polite"
@@ -294,6 +310,7 @@ export function StatusBanner({
           </div>
         </div>
       </div>
+      )}
     </header>
   );
 }

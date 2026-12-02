@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Sidebar, type DashboardTab } from "@/components/Sidebar";
 import {
   StatusBanner,
   type DashboardUser,
@@ -9,7 +10,8 @@ import {
 } from "@/components/StatusBanner";
 import { NodeManagerBar } from "@/components/NodeManagerBar";
 import { AddNodeModal } from "@/components/AddNodeModal";
-import { NodeSettingsModal } from "@/components/NodeSettingsModal";
+import { NodeSettingsView } from "@/components/NodeSettingsView";
+import { ManageNodesView } from "@/components/ManageNodesView";
 import { SensorCards } from "@/components/SensorCards";
 import { SensorChart } from "@/components/SensorChart";
 import { AlertHistoryTable } from "@/components/AlertHistoryTable";
@@ -63,12 +65,15 @@ interface KitchenDashboardProps {
 export function KitchenDashboard({ user }: KitchenDashboardProps) {
   const router = useRouter();
 
+  const [activeTab, setActiveTab] = useState<DashboardTab>("dashboard");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] =
+    useState<boolean>(false);
+
   const [nodes, setNodes] = useState<KitchenNode[]>([]);
   const [nodesLoaded, setNodesLoaded] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string>(DEFAULT_NODE_ID);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
-  const [isSettingsModalOpen, setIsSettingsModalOpen] =
-    useState<boolean>(false);
 
   const [nodeMeta, setNodeMeta] = useState<NodePublicMeta | null>(null);
   const [latest, setLatest] = useState<SensorReading | null>(null);
@@ -96,7 +101,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
   }, [selectedNodeId]);
 
   const activeNode = useMemo(
-    () => nodes.find((n) => n.nodeId === selectedNodeId) ?? null,
+    () => nodes.find((n) => n.nodeId === selectedNodeId) ?? nodes[0] ?? null,
     [nodes, selectedNodeId]
   );
 
@@ -445,64 +450,110 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     : `Waiting for ${activeNodeName}...`;
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-        <StatusBanner
-          activeNodeName={activeNodeName}
-          evaluation={evaluation}
-          hasLiveData={latest !== null}
-          isOffline={offline}
-          lastSeen={effectiveLastSeen}
-          isLoading={isLoading}
-          error={error}
-          lastUpdated={formattedTimestamp}
-          soundEnabled={soundEnabled}
-          notificationPermission={notificationPermission}
-          onEnableAlerts={handleEnableAlerts}
-          onToggleSound={handleToggleSound}
-          user={user}
-          isLoggingOut={isLoggingOut}
-          onLogout={handleLogout}
-        />
+    <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        nodeCount={nodes.length}
+        activeNodeName={activeNodeName}
+      />
 
-        <NodeManagerBar
-          nodes={nodes}
-          nodesLoaded={nodesLoaded}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={setSelectedNodeId}
-          onOpenAddModal={() => setIsAddModalOpen(true)}
-          onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
-          onDeleteNode={handleDeleteNode}
-        />
-
-        <SensorCards
-          reading={activeReading}
-          evaluation={evaluation}
-          thresholds={activeThresholds}
-          isOffline={offline}
-        />
-
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <SensorChart
-            readings={readings}
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+          <StatusBanner
+            activeNodeName={activeNodeName}
+            evaluation={evaluation}
+            hasLiveData={latest !== null}
+            isOffline={offline}
+            lastSeen={effectiveLastSeen}
             isLoading={isLoading}
-            thresholds={activeThresholds}
+            error={error}
+            lastUpdated={formattedTimestamp}
+            soundEnabled={soundEnabled}
+            notificationPermission={notificationPermission}
+            onEnableAlerts={handleEnableAlerts}
+            onToggleSound={handleToggleSound}
+            user={user}
+            isLoggingOut={isLoggingOut}
+            onLogout={handleLogout}
+            onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
+            showStatusBanner={activeTab === "dashboard"}
           />
-          <AlertHistoryTable
-            alerts={alerts}
-            isLoading={isLoading}
-            nodeId={selectedNodeId}
-            nodeName={activeNodeName}
-            nodeLocation={activeNodeLocation}
-          />
-        </section>
 
-        <DeveloperTestPanel
-          selectedNodeId={selectedNodeId}
-          activeNode={activeNode}
-          onSimulated={() => fetchTelemetry(selectedNodeId)}
-        />
-      </div>
+          {activeTab === "dashboard" && (
+            <>
+              <NodeManagerBar
+                nodes={nodes}
+                nodesLoaded={nodesLoaded}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={setSelectedNodeId}
+                onOpenAddModal={() => setIsAddModalOpen(true)}
+                onOpenSettingsModal={() => setActiveTab("settings")}
+                onDeleteNode={handleDeleteNode}
+              />
+
+              <SensorCards
+                reading={activeReading}
+                evaluation={evaluation}
+                thresholds={activeThresholds}
+                isOffline={offline}
+              />
+
+              <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <SensorChart
+                  readings={readings}
+                  isLoading={isLoading}
+                  thresholds={activeThresholds}
+                />
+                <AlertHistoryTable
+                  alerts={alerts}
+                  isLoading={isLoading}
+                  nodeId={selectedNodeId}
+                  nodeName={activeNodeName}
+                  nodeLocation={activeNodeLocation}
+                />
+              </section>
+
+              <DeveloperTestPanel
+                selectedNodeId={selectedNodeId}
+                activeNode={activeNode}
+                onSimulated={() => fetchTelemetry(selectedNodeId)}
+              />
+            </>
+          )}
+
+          {activeTab === "settings" && (
+            <NodeSettingsView
+              nodes={nodes}
+              activeNode={activeNode}
+              onSelectNode={setSelectedNodeId}
+              onNodeUpdated={handleNodeUpdated}
+            />
+          )}
+
+          {activeTab === "nodes" && (
+            <ManageNodesView
+              nodes={nodes}
+              selectedNodeId={selectedNodeId}
+              nowMs={nowMs}
+              onSelectAndOpenDashboard={(nodeId) => {
+                setSelectedNodeId(nodeId);
+                setActiveTab("dashboard");
+              }}
+              onSelectAndOpenSettings={(nodeId) => {
+                setSelectedNodeId(nodeId);
+                setActiveTab("settings");
+              }}
+              onOpenAddModal={() => setIsAddModalOpen(true)}
+              onDeleteNode={handleDeleteNode}
+            />
+          )}
+        </div>
+      </main>
 
       {isAddModalOpen && (
         <AddNodeModal
@@ -512,14 +563,6 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           onNodeCreated={handleNodeCreated}
         />
       )}
-
-      {isSettingsModalOpen && activeNode && (
-        <NodeSettingsModal
-          node={activeNode}
-          onClose={() => setIsSettingsModalOpen(false)}
-          onNodeUpdated={handleNodeUpdated}
-        />
-      )}
-    </main>
+    </div>
   );
 }
