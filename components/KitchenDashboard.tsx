@@ -491,19 +491,23 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
     : `Waiting for ${activeNodeName}...`;
 
   return (
-    <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        nodeCount={nodes.length}
-        activeNodeName={activeNodeName}
-      />
+    <div
+      className="relative min-h-screen bg-slate-950 bg-cover bg-center bg-fixed"
+      style={{ backgroundImage: "url('/kitchen-bg.jpg')" }}
+    >
+      <div className="flex min-h-screen bg-slate-950/88 backdrop-blur-sm">
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          nodeCount={nodes.length}
+          activeNodeName={activeNodeName}
+        />
 
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
           <StatusBanner
             activeNodeName={activeNodeName}
@@ -596,6 +600,7 @@ export function KitchenDashboard({ user }: KitchenDashboardProps) {
           )}
         </div>
       </main>
+      </div>
 
       {isAddModalOpen && (
         <AddNodeModal

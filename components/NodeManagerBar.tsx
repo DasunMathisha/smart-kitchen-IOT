@@ -69,7 +69,7 @@ export function NodeManagerBar({
   return (
     <section
       aria-label="Kitchen Zone Selector"
-      className="flex flex-col gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-2xl border border-slate-700/50 bg-slate-900/75 px-4 py-3 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between"
     >
       {/* Simple Node Tabs */}
       <div className="flex flex-wrap items-center gap-2">

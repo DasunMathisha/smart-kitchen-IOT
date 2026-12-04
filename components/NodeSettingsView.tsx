@@ -46,7 +46,7 @@ export function NodeSettingsView({
   return (
     <div className="space-y-6">
       {/* Node Switcher Header */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-5 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/15 text-sky-400">
             <SlidersHorizontal className="h-5 w-5" />
@@ -299,7 +299,7 @@ function NodeSettingsForm({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left Column: Thresholds + Email Test */}
-      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/75 p-6 lg:col-span-6">
+      <section className="space-y-5 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-6 backdrop-blur-md lg:col-span-6">
         <div>
           <h3 className="text-base font-semibold text-white">
             Safety Alert Thresholds
@@ -525,7 +525,7 @@ function NodeSettingsForm({
       </section>
 
       {/* Right Column: API Key + Copy ESP32 Config Snippet */}
-      <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-6 lg:col-span-6">
+      <section className="space-y-4 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-6 backdrop-blur-md lg:col-span-6">
         <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">

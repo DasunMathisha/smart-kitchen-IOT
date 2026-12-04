@@ -96,10 +96,10 @@ export function StatusBanner({
           .join(" & ")} Detected in ${activeNodeName}`;
 
   const bannerTone = isOffline
-    ? "border-slate-600/80 bg-slate-900/90 shadow-xl shadow-black/40"
+    ? "border-slate-700/50 bg-slate-900/75 backdrop-blur-md shadow-xl shadow-black/40"
     : anyDanger
-    ? "border-rose-500/70 bg-rose-950/60 shadow-xl shadow-rose-950/50"
-    : "border-emerald-500/40 bg-emerald-950/35 shadow-xl shadow-emerald-950/30";
+    ? "border-rose-500/70 bg-rose-950/65 backdrop-blur-md shadow-xl shadow-rose-950/50"
+    : "border-emerald-500/40 bg-emerald-950/40 backdrop-blur-md shadow-xl shadow-emerald-950/30";
 
   return (
     <header className="space-y-5">
@@ -183,7 +183,7 @@ export function StatusBanner({
             )}
           </button>
 
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-700/50 bg-slate-900/75 px-3 py-1.5 backdrop-blur-md">
             <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
               <UserIcon className="h-3.5 w-3.5" />
             </div>

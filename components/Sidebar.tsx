@@ -62,7 +62,7 @@ export function Sidebar({
       {/* Sidebar Container */}
       <aside
         aria-label="Primary Navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-800/90 bg-slate-950/95 backdrop-blur transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-700/50 bg-slate-900/75 backdrop-blur-md transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "w-64 lg:w-20" : "w-64"}`}
       >
@@ -147,9 +147,9 @@ export function Sidebar({
         </nav>
 
         {/* Active Kitchen Footer Pill */}
-        <div className="border-t border-slate-800/80 p-3">
+        <div className="border-t border-slate-700/50 p-3">
           <div
-            className={`rounded-xl border border-slate-800 bg-slate-900/70 p-3 ${
+            className={`rounded-xl border border-slate-700/50 bg-slate-950/50 p-3 ${
               isCollapsed ? "lg:flex lg:justify-center lg:p-2" : ""
             }`}
           >

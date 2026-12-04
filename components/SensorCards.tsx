@@ -89,7 +89,7 @@ export function SensorCards({
     return (
       <section
         aria-label="Kitchen Safety Checks"
-        className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-6 text-center"
+        className="rounded-2xl border border-dashed border-slate-700/50 bg-slate-900/75 p-6 text-center backdrop-blur-md"
       >
         <p className="text-sm font-medium text-slate-300">
           No Active Sensor Cards
@@ -210,12 +210,12 @@ export function SensorCards({
       {/* Card 1: Air Quality */}
       {showGas && (
         <article
-          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+          className={`flex flex-col justify-between rounded-2xl border p-5 backdrop-blur-md transition ${
             gasLevel === "danger"
-              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              ? "border-rose-500/60 bg-rose-950/45 shadow-lg shadow-rose-950/30"
               : gasLevel === "warning"
-              ? "border-amber-500/40 bg-slate-900/85"
-              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+              ? "border-amber-500/45 bg-slate-900/80"
+              : "border-slate-700/50 bg-slate-900/75 hover:border-slate-600/70"
           }`}
         >
           <div>
@@ -274,12 +274,12 @@ export function SensorCards({
       {/* Card 2: Temperature & Humidity */}
       {showClimate && (
         <article
-          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+          className={`flex flex-col justify-between rounded-2xl border p-5 backdrop-blur-md transition ${
             tempLevel === "danger"
-              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              ? "border-rose-500/60 bg-rose-950/45 shadow-lg shadow-rose-950/30"
               : tempLevel === "warning"
-              ? "border-amber-500/40 bg-slate-900/85"
-              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+              ? "border-amber-500/45 bg-slate-900/80"
+              : "border-slate-700/50 bg-slate-900/75 hover:border-slate-600/70"
           }`}
         >
           <div>
@@ -358,10 +358,10 @@ export function SensorCards({
       {/* Card 3: Floor Safety */}
       {showFloor && (
         <article
-          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+          className={`flex flex-col justify-between rounded-2xl border p-5 backdrop-blur-md transition ${
             floorLevel === "danger"
-              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
-              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+              ? "border-rose-500/60 bg-rose-950/45 shadow-lg shadow-rose-950/30"
+              : "border-slate-700/50 bg-slate-900/75 hover:border-slate-600/70"
           }`}
         >
           <div>
@@ -418,12 +418,12 @@ export function SensorCards({
       {/* Card 4: Smart Dustbin */}
       {showDustbin && (
         <article
-          className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+          className={`flex flex-col justify-between rounded-2xl border p-5 backdrop-blur-md transition ${
             dustbinLevel === "danger"
-              ? "border-rose-500/60 bg-slate-900/90 shadow-lg shadow-rose-950/30"
+              ? "border-rose-500/60 bg-rose-950/45 shadow-lg shadow-rose-950/30"
               : dustbinLevel === "warning"
-              ? "border-amber-500/40 bg-slate-900/85"
-              : "border-slate-800 bg-slate-900/80 hover:border-slate-700"
+              ? "border-amber-500/45 bg-slate-900/80"
+              : "border-slate-700/50 bg-slate-900/75 hover:border-slate-600/70"
           }`}
         >
           <div>

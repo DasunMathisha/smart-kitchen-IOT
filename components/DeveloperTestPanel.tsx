@@ -215,7 +215,7 @@ export function DeveloperTestPanel({
       </div>
 
       {isOpen && (
-        <div className="mt-3 space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
+        <div className="mt-3 space-y-4 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-5 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">

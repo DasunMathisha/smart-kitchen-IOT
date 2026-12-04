@@ -68,7 +68,7 @@ export function ManageNodesView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-5 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
             <Cpu className="h-5 w-5" />
@@ -111,10 +111,10 @@ export function ManageNodesView({
             return (
               <article
                 key={node._id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
+                className={`flex flex-col justify-between rounded-2xl border p-5 backdrop-blur-md transition ${
                   isSelected
-                    ? "border-emerald-500/50 bg-slate-900/90 shadow-lg shadow-emerald-950/20"
-                    : "border-slate-800 bg-slate-900/70 hover:border-slate-700"
+                    ? "border-emerald-500/50 bg-slate-900/80 shadow-lg shadow-emerald-950/20"
+                    : "border-slate-700/50 bg-slate-900/75 hover:border-slate-600/70"
                 }`}
               >
                 <div>

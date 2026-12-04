@@ -83,21 +83,25 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900 text-emerald-400 shadow-lg shadow-black/40">
-            <ChefHat className="h-6 w-6" />
+    <main
+      className="relative min-h-screen bg-slate-950 bg-cover bg-center bg-fixed"
+      style={{ backgroundImage: "url('/kitchen-bg.jpg')" }}
+    >
+      <div className="flex min-h-screen items-center justify-center bg-slate-950/70 px-4 py-10 backdrop-blur-[2px]">
+        <div className="w-full max-w-md space-y-6">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-slate-900/80 text-emerald-400 shadow-lg shadow-black/50 backdrop-blur-md">
+              <ChefHat className="h-6 w-6" />
+            </div>
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-white drop-shadow">
+              Create Manager Account
+            </h1>
+            <p className="mt-1 text-sm text-slate-300">
+              Register to monitor your commercial kitchen sensors
+            </p>
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">
-            Create Manager Account
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Register to monitor your commercial kitchen sensors
-          </p>
-        </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl shadow-black/50 backdrop-blur">
+          <div className="rounded-2xl border border-white/10 bg-slate-900/75 p-6 shadow-2xl shadow-black/60 backdrop-blur-md">
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {error && (
               <div
@@ -241,6 +245,7 @@ export default function RegisterPage() {
               Sign in
             </Link>
           </p>
+        </div>
         </div>
       </div>
     </main>

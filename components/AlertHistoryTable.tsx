@@ -95,7 +95,7 @@ export function AlertHistoryTable({
   };
 
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 p-5 lg:col-span-5">
+    <div className="flex flex-col rounded-2xl border border-slate-700/50 bg-slate-900/75 p-5 backdrop-blur-md lg:col-span-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-rose-400">
